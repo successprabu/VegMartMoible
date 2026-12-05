@@ -14,7 +14,7 @@ VegMart is an Android application for vegetable-market businesses. The current b
 
 ## Start Android
 
-Install Node.js 22.13+ in a release line supported by Expo SDK 58, JDK 17 and Android SDK Platform 37. Configure `ANDROID_HOME` and use the Android SDK Manager for the build tools and NDK. From `mobile`, run `npm ci`, configure `EXPO_PUBLIC_API_URL` as the HTTPS origin reachable by the device, and run `npm run android`. Use the provisioned business code, username and password to sign in. Device networking and certificate trust must match the selected development endpoint.
+Install Node.js 22.13+ in a release line supported by Expo SDK 58, JDK 17 and Android SDK Platform 37. Configure `ANDROID_HOME` and use the Android SDK Manager for the build tools and NDK. From `mobile`, run `npm ci`, configure `EXPO_PUBLIC_API_URL` as the HTTPS origin reachable by the device (release builds use the live API from `mobile/.env.production`; put a development API in `mobile/.env.local`), and run `npm run android`. For a test APK, run the **Android test APK** workflow in GitHub Actions and download the `mysuccess-vegmart-apk` artifact, or run `eas build -p android --profile preview` from `mobile`. Use the provisioned business code, username and password to sign in. Device networking and certificate trust must match the selected development endpoint.
 
 On Windows, the Expo prebuild configuration asks CMake to shorten generated native object paths. [CMake object path configuration](https://cmake.org/cmake/help/latest/variable/CMAKE_OBJECT_PATH_MAX.html)
 
