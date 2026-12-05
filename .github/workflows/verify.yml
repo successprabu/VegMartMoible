@@ -57,35 +57,13 @@ jobs:
       - run: npm run bundle
 
   deploy-api:
-    name: Deploy API to vegmartapi
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: backend
-    runs-on: ubuntu-latest
-    concurrency:
-      group: deploy-vegmartapi
-      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: vegmarket-api
-          path: api
-      - uses: azure/login@v2
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      - uses: azure/webapps-deploy@v3
-        id: deploy
-        with:
-          app-name: vegmartapi
-          package: api
-      - name: Verify API health
-        env:
-          APP_URL: ${{ steps.deploy.outputs.webapp-url }}
-        run: |
-          for endpoint in live ready; do
-            curl --fail --silent --show-error --retry 8 --retry-delay 5 --retry-all-errors --max-time 20 "${APP_URL%/}/health/$endpoint"
-          done
+    uses: ./.github/workflows/main_vegmartapi.yml
+    secrets:
+      AZURE_CLIENT_ID: ${{ secrets.AZUREAPPSERVICE_CLIENTID_9CA6CE3541F04F98B5134BE1112DE65B }}
+      AZURE_TENANT_ID: ${{ secrets.AZUREAPPSERVICE_TENANTID_C4B4279748094BD78D2C5ACBD44AD7A2 }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZUREAPPSERVICE_SUBSCRIPTIONID_0660DBE1B63E4D5E96053F92B1072797 }}
