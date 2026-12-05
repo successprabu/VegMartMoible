@@ -123,7 +123,8 @@ app.UseResponseCompression();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
-if (app.Environment.IsDevelopment())
+// Swagger is on in Development. Elsewhere set Swagger__Enabled=true to turn it on, and remove the setting before launch.
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
 {
     app.UseSwagger();
     app.UseSwaggerUI();
