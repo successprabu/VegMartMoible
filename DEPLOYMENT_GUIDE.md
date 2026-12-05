@@ -11,3 +11,5 @@ Validate the Android release build against the HTTPS backend, configure the appr
 Local ARM64 verification packages use the Android debug certificate. Supply the production HTTPS origin before building for release and use the approved Play upload key for distribution.
 
 This directory is currently inside a parent Git worktree. GitHub runs the workflow from the repository root `.github/workflows` directory. Keep the workflow at that location when publishing VegMarket as its own repository, or adapt its paths from the parent's workflow directory.
+
+Swagger is available in Development. On Azure, set the app setting `Swagger__Enabled` to `true` to serve the API list at `/swagger` while testing, and remove it before production traffic.
