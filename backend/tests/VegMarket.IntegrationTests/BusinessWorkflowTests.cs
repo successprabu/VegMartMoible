@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -144,6 +145,53 @@ public sealed class BusinessWorkflowTests : IClassFixture<MarketFactory>
         {
             foreach (var response in responses) response.Dispose();
         }
+    }
+
+    [Fact]
+    public async Task ChangePasswordNeedsTheCurrentPasswordAndReplacesTheOldOne()
+    {
+        using var owner = factory.Client();
+        using var staffClient = factory.Client();
+        await Login(owner, "north");
+        await Post<UserInfo>(owner, "/users", new CreateUser("pwstaff", "Staff", Password, AccountRole.Staff, []));
+        await Login(staffClient, "north", "pwstaff");
+        const string newPassword = "another-test-passphrase";
+
+        using var wrong = await staffClient.PostAsJsonAsync("/api/v1/auth/password", new ChangePassword("not-the-password", newPassword));
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+        using var changed = await staffClient.PostAsJsonAsync("/api/v1/auth/password", new ChangePassword(Password, newPassword));
+        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+        using var stillSignedIn = await staffClient.GetAsync("/api/v1/auth/me");
+        Assert.Equal(HttpStatusCode.OK, stillSignedIn.StatusCode);
+
+        using var anonymous = factory.Client();
+        using var oldLogin = await anonymous.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest("north", "pwstaff", Password));
+        Assert.Equal(HttpStatusCode.Unauthorized, oldLogin.StatusCode);
+        using var newLogin = await anonymous.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest("north", "pwstaff", newPassword));
+        Assert.Equal(HttpStatusCode.OK, newLogin.StatusCode);
+    }
+
+    [Fact]
+    public async Task SetupIsHiddenWithoutATokenAndRefusedOnceABusinessExists()
+    {
+        var request = new { organization = "first", name = "First", timeZone = "Asia/Kolkata", ownerName = "Owner", login = "owner", password = Password };
+        using (var client = factory.Client())
+        {
+            using var hidden = await client.PostAsJsonAsync("/api/v1/setup", request);
+            Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+        }
+
+        const string token = "test-only-setup-token-0123456789abcdef";
+        using var configured = factory.WithWebHostBuilder(builder => builder.UseSetting("Setup:Token", token));
+        using var setupClient = configured.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false
+        });
+        using var noToken = await setupClient.PostAsJsonAsync("/api/v1/setup", request);
+        Assert.Equal(HttpStatusCode.Unauthorized, noToken.StatusCode);
+        setupClient.DefaultRequestHeaders.Add("X-Setup-Token", token);
+        using var alreadyDone = await setupClient.PostAsJsonAsync("/api/v1/setup", request);
+        Assert.Equal(HttpStatusCode.Conflict, alreadyDone.StatusCode);
     }
 
     private static async Task<TokenPair> Login(HttpClient client, string organization, string login = "owner")

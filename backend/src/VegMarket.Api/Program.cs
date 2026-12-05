@@ -35,6 +35,7 @@ builder.Services.AddDbContextPool<MarketDb>(options => options.UseNpgsql(connect
     postgres.MigrationsAssembly(typeof(Program).Assembly.FullName);
 }));
 builder.Services.AddScoped<LoginValidator>();
+builder.Services.AddScoped<ChangePasswordValidator>();
 builder.Services.AddScoped<CreateBranchValidator>();
 builder.Services.AddScoped<UpdateBranchValidator>();
 builder.Services.AddScoped<CreateUserValidator>();
@@ -117,6 +118,12 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+// Set Database__MigrateOnStartup=true to apply pending EF migrations when the API starts.
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<MarketDb>().Database.MigrateAsync();
+}
 if (args.Contains("--provision-organization", StringComparer.Ordinal))
 {
     await using var scope = app.Services.CreateAsyncScope();
@@ -150,6 +157,7 @@ var api = app.MapGroup("/api/v1");
 api.MapAuth();
 api.MapBusiness();
 api.MapCatalog();
+api.MapSetup();
 app.Run();
 
 public partial class Program;
