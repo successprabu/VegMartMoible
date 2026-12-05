@@ -1,0 +1,133 @@
+import * as SecureStore from 'expo-secure-store';
+import { QueryClient } from '@tanstack/react-query';
+import { create } from 'zustand';
+import type { Message } from './localization';
+
+type Tokens = { accessToken: string; refreshToken: string };
+export type Role = 'Owner' | 'Manager' | 'Staff';
+export type Profile = { id: string; organizationId: string; organizationName: string; timeZone: string; name: string; role: Role };
+export type Branch = { id: string; code: string; name: string; address: string | null; canEdit: boolean };
+export type Assignment = { branchId: string; canEditBranch: boolean };
+export type Account = { id: string; login: string; name: string; role: Role; active: boolean; branches: Assignment[] };
+export type Credentials = { organization: string; login: string; password: string };
+
+export const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 30_000, retry: false } },
+});
+
+export const useSession = create<{ profile: Profile | null; branchId: string | null }>(() => ({
+  profile: null,
+  branchId: null,
+}));
+
+export class ApiError extends Error {
+  constructor(readonly status: number) {
+    super(`Request failed (${status})`);
+  }
+}
+
+export function errorMessage(error: unknown, login = false): Message {
+  if (error instanceof ApiError) {
+    if (error.status === 0) return 'configuration';
+    if (error.status === 400) return 'invalidFields';
+    if (error.status === 401) return login ? 'unauthorized' : 'sessionEnded';
+    if (error.status === 403 || error.status === 404) return 'denied';
+    if (error.status === 409) return 'conflict';
+  }
+  if (error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError')) return 'unavailable';
+  return 'genericError';
+}
+
+const baseUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '');
+const key = 'vegmarket-refresh';
+let accessToken: string | null = null;
+let refreshing: Promise<void> | null = null;
+
+async function request<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
+  if (!baseUrl || !/^https:\/\/[^/]+/i.test(baseUrl)) throw new ApiError(0);
+  const response = await fetch(`${baseUrl}/api/v1${path}`, {
+    ...init,
+    signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000),
+    headers: {
+      Accept: 'application/json',
+      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  if (!response.ok) throw new ApiError(response.status);
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+
+async function store(tokens: Tokens) {
+  await SecureStore.setItemAsync(key, tokens.refreshToken);
+  accessToken = tokens.accessToken;
+}
+
+async function clear() {
+  accessToken = null;
+  useSession.setState({ profile: null, branchId: null });
+  queryClient.clear();
+  await SecureStore.deleteItemAsync(key);
+}
+
+function refresh() {
+  if (!refreshing) {
+    refreshing = (async () => {
+      const refreshToken = await SecureStore.getItemAsync(key);
+      if (!refreshToken) throw new ApiError(401);
+      try {
+        await store(await request<Tokens>('/auth/refresh', { method: 'POST', body: JSON.stringify({ refreshToken }) }));
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) await clear();
+        throw error;
+      }
+    })().finally(() => { refreshing = null; });
+  }
+  return refreshing;
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = accessToken;
+  if (!token) throw new ApiError(401);
+  try {
+    return await request<T>(path, init, token);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401 || !accessToken) throw error;
+  }
+  if (token === accessToken) await refresh();
+  return request<T>(path, init, accessToken ?? undefined);
+}
+
+async function loadProfile() {
+  const profile = await api<Profile>('/auth/me');
+  useSession.setState({ profile });
+}
+
+export async function restoreSession() {
+  if (!await SecureStore.getItemAsync(key)) return;
+  try {
+    await refresh();
+    await loadProfile();
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401) throw error;
+  }
+}
+
+export async function signIn(credentials: Credentials) {
+  await store(await request<Tokens>('/auth/login', { method: 'POST', body: JSON.stringify(credentials) }));
+  try {
+    await loadProfile();
+  } catch (error) {
+    await clear();
+    throw error;
+  }
+}
+
+export async function signOut() {
+  try {
+    await api<void>('/auth/logout', { method: 'POST' });
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401) throw error;
+  }
+  await clear();
+}

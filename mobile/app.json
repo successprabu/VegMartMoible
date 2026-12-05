@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "MySuccess VegMart",
+    "slug": "mysuccess-vegmart",
+    "version": "0.1.0",
+    "platforms": ["android"],
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "backgroundColor": "#F3F6F0",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "in.mysuccessai.vegmart",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#102F24",
+        "foregroundImage": "./assets/android-icon-foreground.png"
+      },
+      "predictiveBackGestureEnabled": true
+    },
+    "plugins": ["expo-secure-store", "./plugins/withWindowsCmakePaths"]
+  }
+}

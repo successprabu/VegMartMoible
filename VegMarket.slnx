@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/backend/" />
+  <Folder Name="/backend/src/">
+    <Project Path="backend/src/VegMarket.Api/VegMarket.Api.csproj" />
+    <Project Path="backend/src/VegMarket.Application/VegMarket.Application.csproj" />
+    <Project Path="backend/src/VegMarket.Domain/VegMarket.Domain.csproj" />
+    <Project Path="backend/src/VegMarket.Infrastructure/VegMarket.Infrastructure.csproj" />
+    <Project Path="backend/src/VegMarket.Persistence/VegMarket.Persistence.csproj" />
+  </Folder>
+  <Folder Name="/backend/tests/">
+    <Project Path="backend/tests/VegMarket.IntegrationTests/VegMarket.IntegrationTests.csproj" />
+    <Project Path="backend/tests/VegMarket.UnitTests/VegMarket.UnitTests.csproj" />
+  </Folder>
+</Solution>

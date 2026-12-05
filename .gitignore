@@ -1,0 +1,12 @@
+.local/
+**/bin/
+**/obj/
+**/node_modules/
+**/.expo/
+**/dist/
+**/TestResults/
+**/.env
+**/.env.local
+**/*.jks
+**/*.keystore
+mobile/android/
