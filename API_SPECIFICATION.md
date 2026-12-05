@@ -8,6 +8,8 @@ All routes below use `/api/v1`. Authenticated requests carry a Bearer access tok
 | POST /auth/refresh | Exchange the current refresh token for a rotated token pair |
 | POST /auth/logout | Revoke the current session |
 | GET /auth/me | Return the authenticated account and business |
+| POST /auth/password | Change the signed-in account's password, given the current one, and sign out its other sessions |
+| POST /setup | Create the first business and owner. Requires the `X-Setup-Token` header to match the `Setup__Token` setting (at least 32 characters). Returns 404 when no token is configured and 409 once any business exists |
 | GET /branches | List branches visible to the account with edit capability |
 | POST /branches | Create a branch as the owner |
 | PUT /branches/{id} | Update the name and address with branch edit permission |

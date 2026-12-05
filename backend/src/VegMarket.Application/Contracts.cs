@@ -6,6 +6,7 @@ namespace VegMarket.Application;
 
 public sealed record LoginRequest(string Organization, string Login, string Password);
 public sealed record RefreshRequest(string RefreshToken);
+public sealed record ChangePassword(string CurrentPassword, string NewPassword);
 public sealed record TokenPair(string AccessToken, string RefreshToken);
 public sealed record Profile(Guid Id, Guid OrganizationId, string OrganizationName, string TimeZone, string Name, AccountRole Role);
 public sealed record BranchInfo(Guid Id, string Code, string Name, string? Address, bool CanEdit);
@@ -31,6 +32,15 @@ public sealed class LoginValidator : AbstractValidator<LoginRequest>
         RuleFor(x => x.Organization).NotEmpty().MaximumLength(48).Matches(Identifiers.SlugPattern);
         RuleFor(x => x.Login).NotEmpty().MaximumLength(64).Matches(Identifiers.LoginPattern);
         RuleFor(x => x.Password).NotEmpty().MaximumLength(128);
+    }
+}
+
+public sealed class ChangePasswordValidator : AbstractValidator<ChangePassword>
+{
+    public ChangePasswordValidator()
+    {
+        RuleFor(x => x.CurrentPassword).NotEmpty().MaximumLength(128);
+        RuleFor(x => x.NewPassword).NotEmpty().Length(12, 128).NotEqual(x => x.CurrentPassword);
     }
 }
 

@@ -20,6 +20,7 @@ internal static class AuthEndpoints
         auth.MapPost("/refresh", Refresh).RequireRateLimiting("auth");
         auth.MapPost("/logout", Logout).RequireAuthorization();
         auth.MapGet("/me", Me).RequireAuthorization();
+        auth.MapPost("/password", ChangePassword).RequireAuthorization().RequireRateLimiting("auth");
     }
 
     private static async Task<IResult> Login(LoginRequest request, LoginValidator validator, MarketDb db,
@@ -85,6 +86,30 @@ internal static class AuthEndpoints
         var actor = Actor.From(http);
         await db.RefreshTokens.Where(x => x.OrganizationId == actor.OrganizationId && x.Id == actor.SessionId)
             .ExecuteUpdateAsync(set => set.SetProperty(x => x.RevokedAt, clock.GetUtcNow()), ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> ChangePassword(ChangePassword request, ChangePasswordValidator validator,
+        HttpContext http, MarketDb db, IPasswordHasher<User> hasher, TimeProvider clock, CancellationToken ct)
+    {
+        if (await Input.Errors(validator, request, ct) is { } errors)
+            return errors;
+        var actor = Actor.From(http);
+        var user = await db.Users.SingleAsync(x => x.OrganizationId == actor.OrganizationId && x.Id == actor.Id, ct);
+        if (hasher.VerifyHashedPassword(user, user.PasswordHash, request.CurrentPassword) == PasswordVerificationResult.Failed)
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(request.CurrentPassword)] = ["The current password is incorrect."]
+            });
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        user.PasswordHash = hasher.HashPassword(user, request.NewPassword);
+        await db.SaveChangesAsync(ct);
+        // Sign out every other device that used the old password.
+        await db.RefreshTokens.Where(x => x.OrganizationId == actor.OrganizationId && x.UserId == actor.Id &&
+                x.Id != actor.SessionId && x.RevokedAt == null)
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.RevokedAt, clock.GetUtcNow()), ct);
+        await transaction.CommitAsync(ct);
         return Results.NoContent();
     }
 
