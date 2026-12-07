@@ -1,9 +1,9 @@
-import { useColorScheme } from 'react-native';
+import { Platform, useColorScheme } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { create } from 'zustand';
 import { Language, strings } from './localization';
 
-type Appearance = 'system' | 'light' | 'dark';
+export type Appearance = 'system' | 'light' | 'dark';
 
 export const usePreferences = create<{
   language: Language;
@@ -34,16 +34,29 @@ export async function loadPreferences() {
   });
 }
 
+// "Morning sage" and "Forest night": deep forest heroes, frosted glass cards and sage accents.
 const light = {
-  background: '#F3F6F0', surface: '#FFFFFF', text: '#102B20', muted: '#506353',
-  border: '#DFE8DA', primary: '#166534', onPrimary: '#FFFFFF', soft: '#E3F3DA',
-  banner: '#102F24', onBanner: '#F2FBEF', bannerMuted: '#C1D8C2', error: '#AB2823',
+  background: '#EDF1E8', glow: '#D3E2C6', surface: 'rgba(255,255,255,0.78)', raised: '#FFFFFF',
+  text: '#15281D', muted: '#55695A', border: 'rgba(28,56,40,0.11)',
+  primary: '#2C4E3A', onPrimary: '#F3F8EF', soft: 'rgba(44,78,58,0.09)', accent: '#7E9F6C',
+  banner: '#22402E', bannerGlow: '#4F7A5C', onBanner: '#F3F8EF', bannerMuted: '#BDD1B7',
+  glass: 'rgba(255,255,255,0.10)', glassBorder: 'rgba(255,255,255,0.16)', sage: '#B7D0A3', onSage: '#16291D',
+  tabBar: 'rgba(255,255,255,0.94)', shadow: '#1F3A2A', error: '#A3302A',
 };
 
 const dark: typeof light = {
-  background: '#101812', surface: '#19251D', text: '#ECF8EF', muted: '#B1C5B6',
-  border: '#38483C', primary: '#AAE9B2', onPrimary: '#103D25', soft: '#273D2D',
-  banner: '#203B2A', onBanner: '#F2FBEF', bannerMuted: '#C1D8C2', error: '#FFABA4',
+  background: '#0B1510', glow: '#1E3A2A', surface: 'rgba(226,242,220,0.065)', raised: '#17261D',
+  text: '#EDF4E9', muted: '#A6B9A6', border: 'rgba(214,236,204,0.13)',
+  primary: '#B7D0A3', onPrimary: '#13251A', soft: 'rgba(183,208,163,0.13)', accent: '#B7D0A3',
+  banner: '#1A3124', bannerGlow: '#3D6A4B', onBanner: '#F3F8EF', bannerMuted: '#B4C8AF',
+  glass: 'rgba(255,255,255,0.08)', glassBorder: 'rgba(255,255,255,0.14)', sage: '#B7D0A3', onSage: '#13251A',
+  tabBar: 'rgba(20,35,27,0.96)', shadow: '#000000', error: '#FFA9A1',
+};
+
+export type Palette = typeof light;
+
+export const font = {
+  display: Platform.select({ android: 'serif', web: 'Georgia, "Times New Roman", serif', default: 'Georgia' }),
 };
 
 export function useUi() {

@@ -4,8 +4,8 @@ import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import ArrowRight from 'lucide-react-native/icons/arrow-right';
 import { Credentials, errorMessage, signIn } from './api';
-import { usePreferences, useUi } from './preferences';
-import { Brand, Button, Card, ErrorText, Field, Screen, layout } from './ui';
+import { font, usePreferences, useUi } from './preferences';
+import { Body, BrandMark, Button, Card, ErrorText, Field, Heading, Hero, Screen, ThemeToggle, layout } from './ui';
 import type { Message } from './localization';
 
 const loginSchema = z.object({
@@ -36,12 +36,21 @@ export function SignIn() {
     }
   });
   return <Screen>
-    <Brand />
-    <View style={[layout.hero, { backgroundColor: color.banner, marginTop: 14 }]}>
-      <Text accessibilityRole="header" style={{ color: color.onBanner, fontSize: 36, fontWeight: '800' }}>
-        {t.welcome}
-      </Text>
-      <Text style={{ color: color.bannerMuted, fontSize: 16, lineHeight: 24 }}>{t.welcomeDetail}</Text>
+    <View style={[layout.between, { marginTop: 4 }]}>
+      <Button compact quiet label={language === 'en' ? t.tamil : t.english}
+        action={() => void setLanguage(language === 'en' ? 'ta' : 'en').catch(() => setMessage('genericError'))} />
+      <ThemeToggle />
+    </View>
+    <Hero>
+      <View style={{ paddingTop: 8, paddingBottom: 6, paddingRight: 96, gap: 10 }}>
+        <BrandMark size={44} onBanner />
+        <Text style={{ color: color.onBanner, fontFamily: font.display, fontSize: 34, lineHeight: 42 }}>{t.brand}</Text>
+        <Text style={{ color: color.bannerMuted, fontSize: 13, fontWeight: '700', letterSpacing: 0.6 }}>{t.company}</Text>
+      </View>
+    </Hero>
+    <View style={{ gap: 6, marginTop: 4 }}>
+      <Heading>{t.welcome}</Heading>
+      <Body>{t.welcomeDetail}</Body>
     </View>
     <Card>
       {(['organization', 'login', 'password'] as const).map(name =>
@@ -55,7 +64,5 @@ export function SignIn() {
       <Button label={t.signIn} action={() => void submit()} busy={formState.isSubmitting}
         icon={<ArrowRight color={color.onPrimary} size={19} />} />
     </Card>
-    <Button quiet label={language === 'en' ? t.tamil : t.english}
-      action={() => void setLanguage(language === 'en' ? 'ta' : 'en').catch(() => setMessage('genericError'))} />
   </Screen>;
 }
