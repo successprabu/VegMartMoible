@@ -1,12 +1,14 @@
 import { useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import Building2 from 'lucide-react-native/icons/building-2';
 import ChevronDown from 'lucide-react-native/icons/chevron-down';
+import MapPin from 'lucide-react-native/icons/map-pin';
 import Plus from 'lucide-react-native/icons/plus';
 import { z } from 'zod';
 import { api, Branch, errorMessage, Profile, queryClient, useSession } from './api';
 import { useUi } from './preferences';
-import { Body, Button, Card, ErrorText, Field, Heading, Row, Sheet, layout } from './ui';
+import { Body, Button, Card, ErrorText, Field, Heading, Row, Sheet, layout, radius } from './ui';
 import type { Message } from './localization';
 
 export const branchKey = (profile: Profile) => ['branches', profile.organizationId, profile.id] as const;
@@ -15,7 +17,7 @@ export function useBranches(profile: Profile) {
   return useQuery({ queryKey: branchKey(profile), queryFn: ({ signal }) => api<Branch[]>('/branches', { signal }) });
 }
 
-export function BranchSelector({ profile }: { profile: Profile }) {
+export function BranchSelector({ profile, onBanner }: { profile: Profile; onBanner?: boolean }) {
   const { t, color } = useUi();
   const { data } = useBranches(profile);
   const branches = data ?? [];
@@ -29,12 +31,25 @@ export function BranchSelector({ profile }: { profile: Profile }) {
   };
   const label = current?.name ?? (profile.role === 'Owner' && branches.length ? t.allBranches : t.noBranch);
   return <>
-    <Button quiet label={label} action={() => setOpen(true)} icon={<ChevronDown size={17} color={color.primary} />} />
+    <Pressable accessibilityRole="button" accessibilityLabel={`${t.selectBranch}: ${label}`} onPress={() => setOpen(true)}
+      style={({ pressed }) => [layout.row, {
+        minHeight: 52, paddingLeft: 8, paddingRight: 16, borderRadius: radius.pill, borderWidth: 1, gap: 10,
+        backgroundColor: onBanner ? color.glass : color.surface, borderColor: onBanner ? color.glassBorder : color.border,
+        opacity: pressed ? 0.8 : 1, alignSelf: onBanner ? 'flex-start' : 'stretch',
+      }]}>
+      <View style={[layout.center, { width: 36, height: 36, borderRadius: 18, backgroundColor: onBanner ? color.sage : color.soft }]}>
+        <MapPin size={17} color={onBanner ? color.onSage : color.primary} />
+      </View>
+      <Text numberOfLines={1} style={{ flexShrink: 1, flexGrow: onBanner ? 0 : 1, fontSize: 15, fontWeight: '700',
+        color: onBanner ? color.onBanner : color.text }}>{label}</Text>
+      <ChevronDown size={18} color={onBanner ? color.bannerMuted : color.muted} />
+    </Pressable>
     {open ? <Sheet title={t.selectBranch} onClose={() => setOpen(false)}>
       {profile.role === 'Owner' && branches.length > 0 ?
         <Button quiet label={t.allBranches} action={() => select(null)} /> : null}
-      {branches.map(branch => <Card key={branch.id}>
-        <Row label={branch.name} value={branch.code} action={() => select(branch.id)} />
+      {branches.map(branch => <Card key={branch.id} style={branch.id === current?.id ? { borderColor: color.primary } : undefined}>
+        <Row label={branch.name} value={branch.code} action={() => select(branch.id)}
+          icon={<Building2 color={color.primary} size={20} />} />
       </Card>)}
       {branches.length === 0 ? <Body>{t.emptyBranches}</Body> : null}
     </Sheet> : null}

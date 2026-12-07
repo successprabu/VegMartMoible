@@ -37,6 +37,8 @@ const en = {
   noOperations: 'This workflow is not available in the current build.',
   branchInputError: 'Enter a name and a branch code with letters, numbers or hyphens.',
   accountInputError: 'Enter a name, a valid username and a password of at least 12 characters.',
+  quickActions: 'Quick actions', switchTheme: 'Switch between light and dark',
+  comingSoon: 'Coming soon', operationsHint: 'Choose a branch now so you are ready when this opens.',
   hello: 'Welcome', sessionEnded: 'Your session ended. Sign in again.',
 } as const;
 
@@ -82,6 +84,8 @@ const ta: Record<keyof typeof en, string> = {
   noOperations: 'இந்தப் பதிப்பில் இந்த வசதி கிடைக்கவில்லை.',
   branchInputError: 'பெயரையும் எழுத்துகள், எண்கள் அல்லது இணைப்புக்கோடு கொண்ட கிளைக் குறியீட்டையும் உள்ளிடுங்கள்.',
   accountInputError: 'பெயர், பயனர் பெயர் மற்றும் குறைந்தது 12 எழுத்துகள் கொண்ட கடவுச்சொல்லை உள்ளிடுங்கள்.',
+  quickActions: 'விரைவு செயல்கள்', switchTheme: 'வெளிர் மற்றும் அடர் தோற்றத்துக்கு மாற்று',
+  comingSoon: 'விரைவில் வருகிறது', operationsHint: 'இது திறக்கும்போது தயாராக இருக்க இப்போதே ஒரு கிளையைத் தேர்ந்தெடுங்கள்.',
   hello: 'வரவேற்கிறோம்', sessionEnded: 'உங்கள் அமர்வு முடிந்தது. மீண்டும் உள்நுழையுங்கள்.',
 };
 
