@@ -21,7 +21,7 @@ export const useSession = create<{ profile: Profile | null; branchId: string | n
 }));
 
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly body?: unknown) {
     super(`Request failed (${status})`);
   }
 }
@@ -33,6 +33,7 @@ export function errorMessage(error: unknown, login = false): Message {
     if (error.status === 401) return login ? 'unauthorized' : 'sessionEnded';
     if (error.status === 403 || error.status === 404) return 'denied';
     if (error.status === 409) return 'conflict';
+    if (error.status === 503) return 'busy';
   }
   if (error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError')) return 'unavailable';
   return 'genericError';
@@ -54,7 +55,10 @@ async function request<T>(path: string, init: RequestInit = {}, token?: string):
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   });
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok) {
+    const problem = response.status === 409 ? await response.json().catch(() => undefined) : undefined;
+    throw new ApiError(response.status, problem);
+  }
   return response.status === 204 ? (undefined as T) : response.json();
 }
 

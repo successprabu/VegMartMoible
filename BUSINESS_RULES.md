@@ -4,8 +4,14 @@ An account belongs to one organization. An owner can see all its branches. A man
 
 Owners can maintain product categories and products. Product codes and selling units remain fixed once created so later documents can reference stable catalog entries. Staff and managers with a branch assignment can browse active products. An inactive product stays available in the owner's catalog.
 
-Round each invoice line to the nearest paise before totaling the invoice. Preserve the posted rounded amount on each line so receipts and returns reconcile to the original invoice. Finalize quantity, conversion, unit-rate, discount and partial-return allocation rules before trade posting goes live.
+Round each invoice line to the nearest paise before totaling the invoice. Preserve the posted rounded amount on each line so receipts and returns reconcile to the original invoice. A line amount is quantity × rate rounded half away from zero to paise, less the line's discount. Discounts are per line only, so returns can reverse a line exactly. Quantities carry up to three decimals in the product's selling unit. Rates are per selling unit. There is no unit conversion on a bill.
+
+Customers and suppliers are kept in one list per business. Any account with a branch can add one at the counter. Owners and managers can edit them or mark them inactive. A bill can be paid in cash, UPI, card or bank transfer, split across modes. Whatever is not paid stays on credit against the chosen customer or supplier, and a bill with credit must name one. Their outstanding balance is the sum of the unpaid parts of their bills until payments and collections arrive in Phase 3.
+
+The business date of a bill is today's date in the business's time zone, set by the server. Bills cannot be backdated. Posted bills are immutable. Returns and corrections arrive as linked documents.
+
+A sale cannot take more than the branch holds. Staff see quantities and selling figures but not stock cost, value or profit.
 
 Record purchase-linked transport and loading charges as operating expenses. Exclude those charges from FIFO inventory cost and deduct them once in operating profit.
 
-Post sales, purchases, wastage and transfers against a stock ledger. Allocate sales against FIFO layers and preserve cost on transfers and linked returns. Gross profit is recognized revenue minus cost of goods sold. Deduct operating expenses and recognized wastage once when calculating net operating profit.
+Post sales, purchases, wastage and transfers against a stock ledger. Allocate sales against FIFO layers and preserve cost on transfers and linked returns. Each purchase line opens a FIFO layer at its posted amount. A sale takes layers oldest first. A partial take costs the layer's remaining value × taken ÷ remaining quantity, rounded to paise, and the last unit takes whatever value remains, so a layer releases exactly what it was bought for. Each line's cost is stored on the sale line. Gross profit is recognized revenue minus cost of goods sold. Deduct operating expenses and recognized wastage once when calculating net operating profit.

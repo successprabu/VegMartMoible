@@ -4,5 +4,7 @@
     <ProjectReference Include="../VegMarket.Persistence/VegMarket.Persistence.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <!-- Transitive through JwtBearer. Pinned past GHSA-jhxf-6qff-p2jg; remove once JwtBearer brings a patched version. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 </Project>

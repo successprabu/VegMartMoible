@@ -93,7 +93,7 @@ internal static class CatalogEndpoints
 
         const int pageSize = 30;
         var items = await query.OrderBy(p => p.Code).Take(pageSize + 1)
-            .Select(p => new ProductInfo(p.Id, p.CategoryId, p.Code, p.Name, p.Unit, p.Active)).ToListAsync(ct);
+            .Select(p => new ProductInfo(p.Id, p.CategoryId, p.Code, p.Name, p.Unit, p.Active, p.RetailPrice, p.WholesalePrice)).ToListAsync(ct);
         var hasMore = items.Count > pageSize;
         if (hasMore)
             items.RemoveAt(pageSize);
@@ -115,13 +115,14 @@ internal static class CatalogEndpoints
         var product = new Product
         {
             OrganizationId = actor.OrganizationId, Code = input.Code.ToUpperInvariant(), Name = input.Name.Trim(),
-            CategoryId = input.CategoryId, Unit = input.Unit, CreatedBy = actor.Id, CreatedAt = now
+            CategoryId = input.CategoryId, Unit = input.Unit, RetailPrice = input.RetailPrice,
+            WholesalePrice = input.WholesalePrice, CreatedBy = actor.Id, CreatedAt = now
         };
         db.Add(product);
         BusinessEndpoints.Audit(db, actor, product.Id, "product.created", now);
         await db.SaveChangesAsync(ct);
         return Results.Json(new ProductInfo(product.Id, product.CategoryId, product.Code, product.Name,
-            product.Unit, product.Active), statusCode: 201);
+            product.Unit, product.Active, product.RetailPrice, product.WholesalePrice), statusCode: 201);
     }
 
     private static async Task<IResult> UpdateProduct(Guid id, SaveProduct input, SaveProductValidator validator,
@@ -142,6 +143,8 @@ internal static class CatalogEndpoints
         product.Name = input.Name.Trim();
         product.CategoryId = input.CategoryId;
         product.Active = input.Active;
+        product.RetailPrice = input.RetailPrice;
+        product.WholesalePrice = input.WholesalePrice;
         product.UpdatedBy = actor.Id;
         product.UpdatedAt = now;
         BusinessEndpoints.Audit(db, actor, product.Id, "product.updated", now);

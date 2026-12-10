@@ -43,10 +43,17 @@ builder.Services.AddScoped<UpdateUserValidator>();
 builder.Services.AddScoped<SaveCategoryValidator>();
 builder.Services.AddScoped<CreateProductValidator>();
 builder.Services.AddScoped<SaveProductValidator>();
+builder.Services.AddScoped<CreatePartyValidator>();
+builder.Services.AddScoped<SavePartyValidator>();
+builder.Services.AddScoped<PostPurchaseValidator>();
+builder.Services.AddScoped<PostSaleValidator>();
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<AccountRole>(allowIntegerValues: false));
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<SellingUnit>(allowIntegerValues: false));
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<PartyKind>(allowIntegerValues: false));
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<PaymentMode>(allowIntegerValues: false));
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<MovementKind>(allowIntegerValues: false));
 });
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<DatabaseConflictHandler>();
@@ -157,6 +164,7 @@ var api = app.MapGroup("/api/v1");
 api.MapAuth();
 api.MapBusiness();
 api.MapCatalog();
+api.MapTrade();
 api.MapSetup();
 app.Run();
 
@@ -167,6 +175,12 @@ public sealed class DatabaseConflictHandler : IExceptionHandler
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken cancellationToken)
     {
         var postgres = exception as PostgresException ?? exception.InnerException as PostgresException;
+        if (postgres?.SqlState is PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure)
+        {
+            // Nothing was posted. The app retries with the same request id, so the retry cannot double-post.
+            await Results.Problem(statusCode: 503, title: "The branch is busy. Try again.").ExecuteAsync(context);
+            return true;
+        }
         if (postgres?.SqlState != PostgresErrorCodes.UniqueViolation)
             return false;
         await Results.Problem(statusCode: 409, title: "A record with this identifier already exists.")

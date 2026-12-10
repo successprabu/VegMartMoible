@@ -23,6 +23,10 @@ public sealed class Product
     public required Guid CategoryId { get; set; }
     public required SellingUnit Unit { get; init; }
     public bool Active { get; set; } = true;
+    /// <summary>Today's default retail rate per selling unit, used to prefill bills.</summary>
+    public decimal? RetailPrice { get; set; }
+    /// <summary>Today's default wholesale rate per selling unit.</summary>
+    public decimal? WholesalePrice { get; set; }
     public Guid CreatedBy { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public Guid? UpdatedBy { get; set; }
