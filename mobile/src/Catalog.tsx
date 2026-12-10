@@ -3,6 +3,7 @@ import { FlatList, View } from 'react-native';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { ApiError, api, errorMessage, Profile, queryClient } from './api';
+import { asNumber, money, toUnits } from './trade';
 import type { Message } from './localization';
 import { useUi } from './preferences';
 import { Body, Button, Card, ErrorText, Field, Row, Sheet, layout } from './ui';
@@ -12,7 +13,8 @@ const unitLabels = {
 } as const;
 type Unit = keyof typeof unitLabels;
 type Category = { id: string; name: string };
-type Product = { id: string; categoryId: string; name: string; code: string; unit: Unit; active: boolean };
+type Product = { id: string; categoryId: string; name: string; code: string; unit: Unit; active: boolean;
+  retailPrice: number | null; wholesalePrice: number | null };
 type Page = { items: Product[]; nextAfter: string | null };
 const categoriesKey = (profile: Profile) => ['categories', profile.organizationId, profile.id] as const;
 const productsKey = (profile: Profile) => ['products', profile.organizationId, profile.id] as const;
@@ -92,6 +94,8 @@ function ProductEditor({ product, profile, categories, close }: {
   const [categoryId, setCategoryId] = useState<string | null>(product?.categoryId ?? categories[0]?.id ?? null);
   const [unit, setUnit] = useState<Unit>(product?.unit ?? 'Kilogram');
   const [active, setActive] = useState(product?.active ?? true);
+  const [retail, setRetail] = useState(product?.retailPrice?.toFixed(2) ?? '');
+  const [wholesale, setWholesale] = useState(product?.wholesalePrice?.toFixed(2) ?? '');
   const [chooser, setChooser] = useState<'category' | 'unit'>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Message>();
@@ -102,10 +106,18 @@ function ProductEditor({ product, profile, categories, close }: {
       setError('invalidProduct');
       return;
     }
+    const retailPrice = retail.trim() ? toUnits(retail, 2) : undefined;
+    const wholesalePrice = wholesale.trim() ? toUnits(wholesale, 2) : undefined;
+    if (retailPrice === null || wholesalePrice === null) {
+      setError('invalidAmounts');
+      return;
+    }
     setError(undefined);
     setBusy(true);
     try {
-      const data = { name: parsedName.data, categoryId };
+      const data = { name: parsedName.data, categoryId,
+        retailPrice: retailPrice === undefined ? null : asNumber(retailPrice, 2),
+        wholesalePrice: wholesalePrice === undefined ? null : asNumber(wholesalePrice, 2) };
       await api(product ? `/products/${product.id}` : '/products', {
         method: product ? 'PUT' : 'POST',
         body: JSON.stringify(product ? { ...data, active } : { ...data, code: parsedCode.data, unit }),
@@ -127,6 +139,9 @@ function ProductEditor({ product, profile, categories, close }: {
       <Row label={t.category} value={categories.find(category => category.id === categoryId)?.name}
         action={() => setChooser('category')} />
       <Row label={t.unit} value={t[unitLabels[unit]]} action={product ? undefined : () => setChooser('unit')} />
+      <Field label={t.retailPrice} keyboardType="decimal-pad" value={retail} onChangeText={setRetail} placeholder="0.00" />
+      <Field label={t.wholesalePrice} keyboardType="decimal-pad" value={wholesale} onChangeText={setWholesale}
+        placeholder="0.00" />
       {product ? <Row label={active ? t.active : t.inactive} action={() => setActive(!active)} /> : null}
       {error ? <ErrorText>{t[error]}</ErrorText> : null}
       <Button label={t.save} action={() => void save()} busy={busy} />
@@ -191,7 +206,7 @@ export function Catalog({ profile, close }: { profile: Profile; close: () => voi
         products.isSuccess ? <Body>{t.noProducts}</Body> : undefined}
       renderItem={({ item }) => <Card>
         <Row label={item.name} value={[item.code, byId.get(item.categoryId), t[unitLabels[item.unit]],
-          item.active ? null : t.inactive].filter(Boolean).join(' · ')} action={owner ? () => setEdit(item) : undefined} />
+          item.retailPrice != null ? money(item.retailPrice) : null, item.active ? null : t.inactive].filter(Boolean).join(' · ')} action={owner ? () => setEdit(item) : undefined} />
       </Card>}
       ListFooterComponent={products.hasNextPage ? <Button label={t.showMore} quiet busy={products.isFetchingNextPage}
         action={() => void products.fetchNextPage()} /> : undefined} />

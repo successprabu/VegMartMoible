@@ -17,13 +17,22 @@ export function useBranches(profile: Profile) {
   return useQuery({ queryKey: branchKey(profile), queryFn: ({ signal }) => api<Branch[]>('/branches', { signal }) });
 }
 
+/** The branch that sales, purchases and stock work in: the selected one, or the only one available. */
+export function useWorkingBranch(profile: Profile) {
+  const { data } = useBranches(profile);
+  const branchId = useSession(state => state.branchId);
+  const branches = data ?? [];
+  return branches.find(branch => branch.id === branchId)
+    ?? (profile.role !== 'Owner' || branches.length === 1 ? branches[0] : undefined);
+}
+
 export function BranchSelector({ profile, onBanner }: { profile: Profile; onBanner?: boolean }) {
   const { t, color } = useUi();
   const { data } = useBranches(profile);
   const branches = data ?? [];
   const branchId = useSession(state => state.branchId);
   const selected = branches.find(branch => branch.id === branchId);
-  const current = selected ?? (profile.role === 'Owner' ? undefined : branches[0]);
+  const current = selected ?? (profile.role !== 'Owner' || branches.length === 1 ? branches[0] : undefined);
   const [open, setOpen] = useState(false);
   const select = (id: string | null) => {
     useSession.setState({ branchId: id });

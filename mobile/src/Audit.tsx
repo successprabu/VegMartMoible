@@ -15,6 +15,10 @@ const labels: Record<string, Message> = {
   'product.updated': 'productUpdated',
   'category.created': 'categoryCreated',
   'category.updated': 'categoryUpdated',
+  'party.created': 'partyCreated',
+  'party.updated': 'partyUpdated',
+  'sale.posted': 'salePosted',
+  'purchase.posted': 'purchasePosted',
 };
 export function Audit({ profile, close }: { profile: Profile; close: () => void }) {
   const { t } = useUi();

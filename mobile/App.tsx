@@ -19,10 +19,16 @@ import Palette from 'lucide-react-native/icons/palette';
 import ReceiptText from 'lucide-react-native/icons/receipt-text';
 import ShoppingBasket from 'lucide-react-native/icons/shopping-basket';
 import Users from 'lucide-react-native/icons/users';
+import Contact from 'lucide-react-native/icons/contact';
+import Truck from 'lucide-react-native/icons/truck';
 import { Accounts } from './src/Accounts';
 import { Audit } from './src/Audit';
-import { Branches, BranchSelector, useBranches } from './src/Branches';
+import { TradeScreen } from './src/Billing';
+import { Branches, BranchSelector, useBranches, useWorkingBranch } from './src/Branches';
 import { Catalog } from './src/Catalog';
+import { Parties } from './src/Parties';
+import { StockScreen } from './src/Stock';
+import { money, useToday } from './src/trade';
 import { errorMessage, Profile, queryClient, restoreSession, signOut, useSession } from './src/api';
 import { font, loadPreferences, usePreferences, useUi } from './src/preferences';
 import { SignIn } from './src/SignIn';
@@ -30,6 +36,24 @@ import {
   Body, Brand, Button, Card, Divider, ErrorText, Eyebrow, Heading, Hero, IconBadge, QuickAction, Row, Screen,
   Segmented, ThemeToggle, layout,
 } from './src/ui';
+
+function TodayCard({ profile }: { profile: Profile }) {
+  const { t, color } = useUi();
+  const branch = useWorkingBranch(profile);
+  const today = useToday(profile, branch?.id).data;
+  if (!branch || !today) return null;
+  const figures = [
+    { label: t.sales, value: today.sales },
+    { label: t.purchase, value: today.purchases },
+    ...(today.grossProfit != null ? [{ label: t.grossProfit, value: today.grossProfit }] : []),
+  ];
+  return <Card style={[layout.row, { justifyContent: 'space-between' }]}>
+    {figures.map(figure => <View key={figure.label} style={{ flex: 1, gap: 4 }}>
+      <Text style={{ color: color.muted, fontSize: 12.5, fontWeight: '700' }}>{figure.label}</Text>
+      <Text style={{ color: color.text, fontSize: 16, fontWeight: '800' }}>{money(figure.value)}</Text>
+    </View>)}
+  </Card>;
+}
 import type { Message } from './src/localization';
 
 type Tabs = { Home: undefined; Sales: undefined; Purchase: undefined; Stock: undefined; More: undefined };
@@ -55,6 +79,7 @@ function Home({ profile }: { profile: Profile }) {
       </View>
       <BranchSelector profile={profile} onBanner />
     </Hero>
+    <TodayCard profile={profile} />
     <Heading size={21}>{t.quickActions}</Heading>
     <View style={[layout.row, { alignItems: 'flex-start', gap: 8 }]}>
       <QuickAction label={t.sales} icon={ReceiptText} action={() => navigation.navigate('Sales')} />
@@ -85,7 +110,7 @@ function More({ profile }: { profile: Profile }) {
   const { t, color } = useUi();
   const preferences = usePreferences();
   const branches = useBranches(profile);
-  const [dialog, setDialog] = useState<'branches' | 'users' | 'audit' | 'catalog'>();
+  const [dialog, setDialog] = useState<'branches' | 'users' | 'audit' | 'catalog' | 'customers' | 'suppliers'>();
   const [error, setError] = useState<Message>();
   const [leaving, setLeaving] = useState(false);
   const onFailure = (failure: unknown) => setError(errorMessage(failure));
@@ -93,6 +118,8 @@ function More({ profile }: { profile: Profile }) {
   const rows = [
     { key: 'branches', label: t.branches, icon: Building2, show: true },
     { key: 'catalog', label: t.products, icon: Package, show: owner || !!branches.data?.length },
+    { key: 'customers', label: t.customers, icon: Contact, show: owner || !!branches.data?.length },
+    { key: 'suppliers', label: t.suppliers, icon: Truck, show: owner || !!branches.data?.length },
     { key: 'users', label: t.users, icon: Users, show: owner },
     { key: 'audit', label: t.audit, icon: History, show: owner },
   ] as const;
@@ -147,23 +174,8 @@ function More({ profile }: { profile: Profile }) {
     {dialog === 'catalog' ? <Catalog profile={profile} close={() => setDialog(undefined)} /> : null}
     {dialog === 'users' ? <Accounts profile={profile} close={() => setDialog(undefined)} /> : null}
     {dialog === 'audit' ? <Audit profile={profile} close={() => setDialog(undefined)} /> : null}
-  </Screen>;
-}
-
-function Operations({ profile, title, icon }: { profile: Profile; title: string; icon: typeof House }) {
-  const { t } = useUi();
-  return <Screen>
-    <View style={layout.between}>
-      <Heading>{title}</Heading>
-      <ThemeToggle />
-    </View>
-    <BranchSelector profile={profile} />
-    <Card style={{ padding: 22, gap: 12 }}>
-      <IconBadge icon={icon} size={60} />
-      <Eyebrow>{t.comingSoon}</Eyebrow>
-      <Body>{t.noOperations}</Body>
-      <Body>{t.operationsHint}</Body>
-    </Card>
+    {dialog === 'customers' || dialog === 'suppliers' ? <Parties profile={profile}
+      kind={dialog === 'customers' ? 'Customer' : 'Supplier'} close={() => setDialog(undefined)} /> : null}
   </Screen>;
 }
 
@@ -193,13 +205,13 @@ function Workspace({ profile }: { profile: Profile }) {
     })}>
       <Tab.Screen name="Home" options={{ title: t.home }}>{() => <Home profile={profile} />}</Tab.Screen>
       <Tab.Screen name="Sales" options={{ title: t.sales }}>
-        {() => <Operations profile={profile} title={t.sales} icon={ReceiptText} />}
+        {() => <TradeScreen profile={profile} kind="sale" />}
       </Tab.Screen>
       <Tab.Screen name="Purchase" options={{ title: t.purchase }}>
-        {() => <Operations profile={profile} title={t.purchase} icon={ShoppingBasket} />}
+        {() => <TradeScreen profile={profile} kind="purchase" />}
       </Tab.Screen>
       <Tab.Screen name="Stock" options={{ title: t.stock }}>
-        {() => <Operations profile={profile} title={t.stock} icon={Boxes} />}
+        {() => <StockScreen profile={profile} />}
       </Tab.Screen>
       <Tab.Screen name="More" options={{ title: t.more }}>{() => <More profile={profile} />}</Tab.Screen>
     </Tab.Navigator>
