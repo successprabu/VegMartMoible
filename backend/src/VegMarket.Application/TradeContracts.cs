@@ -34,17 +34,18 @@ public sealed record TradeSummary(Guid Id, string Number, string? PartyName, dec
     int Items, DateTimeOffset CreatedAt);
 public sealed record TradePage(IReadOnlyList<TradeSummary> Items, int? NextBefore);
 
+/// <summary>Cost figures (value, cost of goods, gross profit) are null for staff accounts.</summary>
 public sealed record StockItem(Guid ProductId, string Code, string Name, SellingUnit Unit, decimal Quantity,
-    decimal Value, decimal? RetailPrice, decimal? WholesalePrice);
+    decimal? Value, decimal? RetailPrice, decimal? WholesalePrice);
 public sealed record StockPage(IReadOnlyList<StockItem> Items, string? NextAfter);
-public sealed record MovementInfo(long Id, MovementKind Kind, string DocumentNumber, decimal Quantity, decimal Value,
+public sealed record MovementInfo(long Id, MovementKind Kind, string DocumentNumber, decimal Quantity, decimal? Value,
     decimal QuantityAfter, DateOnly BusinessDate, DateTimeOffset CreatedAt);
 public sealed record MovementPage(IReadOnlyList<MovementInfo> Items, long? NextBefore);
 
 /// <summary>Today's totals for a branch in the organization's time zone.</summary>
-public sealed record DaySummary(DateOnly BusinessDate, int SalesCount, decimal Sales, decimal CostOfGoods,
-    decimal GrossProfit, decimal CreditSales, int PurchaseCount, decimal Purchases, decimal TransportCharges,
-    decimal CreditPurchases, decimal StockValue);
+public sealed record DaySummary(DateOnly BusinessDate, int SalesCount, decimal Sales, decimal? CostOfGoods,
+    decimal? GrossProfit, decimal CreditSales, int PurchaseCount, decimal Purchases, decimal TransportCharges,
+    decimal CreditPurchases, decimal? StockValue);
 
 public static class TradeLimits
 {

@@ -213,6 +213,11 @@ public sealed class TradeWorkflowTests : IClassFixture<MarketFactory>, IAsyncLif
         using var allowed = await staff.PostAsJsonAsync($"/api/v1/branches/{granted}/purchases",
             new PostPurchase(Guid.NewGuid(), null, [new(cabbage, 1m, 1m)], [new(PaymentMode.Cash, 1m)]), JsonOptions);
         Assert.Equal(HttpStatusCode.Created, allowed.StatusCode);
+        var staffStock = (await staff.GetFromJsonAsync<StockPage>($"/api/v1/branches/{granted}/stock?inStock=true", JsonOptions))!;
+        Assert.Null(Assert.Single(staffStock.Items).Value);
+        var staffToday = (await staff.GetFromJsonAsync<DaySummary>($"/api/v1/branches/{granted}/today", JsonOptions))!;
+        Assert.Equal(1m, staffToday.Purchases);
+        Assert.Null(staffToday.GrossProfit);
 
         var customer = await Post<PartyInfo>(staff, "/parties", new CreateParty(PartyKind.Customer, "Walk-in regular", null, null));
         using var staffEdit = await staff.PutAsJsonAsync($"/api/v1/parties/{customer.Id}",

@@ -340,8 +340,8 @@ internal static class TradeEndpoints
         if (!string.IsNullOrEmpty(after))
             query = query.Where(x => x.Product.Code.CompareTo(after) > 0);
         var items = await query.OrderBy(x => x.Product.Code).Take(PageSize + 1)
-            .Select(x => new StockItem(x.Product.Id, x.Product.Code, x.Product.Name, x.Product.Unit, x.Quantity, x.Value,
-                x.Product.RetailPrice, x.Product.WholesalePrice))
+            .Select(x => new StockItem(x.Product.Id, x.Product.Code, x.Product.Name, x.Product.Unit, x.Quantity,
+                SeesCost(actor) ? x.Value : null, x.Product.RetailPrice, x.Product.WholesalePrice))
             .ToListAsync(ct);
         var more = items.Count > PageSize;
         if (more)
@@ -363,7 +363,7 @@ internal static class TradeEndpoints
         var rows = await query.OrderByDescending(m => m.Id).Take(size + 1).ToListAsync(ct);
         var items = rows.Take(size).Select(m => new MovementInfo(m.Id, m.Kind,
             Display(m.Kind == MovementKind.Sale ? DocumentKind.Sale : DocumentKind.Purchase, m.DocumentNumber),
-            m.Quantity, m.Value, m.QuantityAfter, m.BusinessDate, m.CreatedAt)).ToList();
+            m.Quantity, SeesCost(actor) ? m.Value : null, m.QuantityAfter, m.BusinessDate, m.CreatedAt)).ToList();
         return Results.Ok(new MovementPage(items, rows.Count > size ? rows[size - 1].Id : null));
     }
 
@@ -388,9 +388,10 @@ internal static class TradeEndpoints
             .SingleOrDefaultAsync(ct);
         var stockValue = await db.StockBalances.AsNoTracking()
             .Where(b => b.OrganizationId == actor.OrganizationId && b.BranchId == branchId).SumAsync(b => b.Value, ct);
-        return Results.Ok(new DaySummary(date, sales?.Count ?? 0, sales?.Total ?? 0, sales?.Cost ?? 0,
-            (sales?.Total ?? 0) - (sales?.Cost ?? 0), sales?.Credit ?? 0, purchases?.Count ?? 0, purchases?.Total ?? 0,
-            purchases?.Transport ?? 0, purchases?.Credit ?? 0, stockValue));
+        var cost = SeesCost(actor);
+        return Results.Ok(new DaySummary(date, sales?.Count ?? 0, sales?.Total ?? 0, cost ? sales?.Cost ?? 0 : null,
+            cost ? (sales?.Total ?? 0) - (sales?.Cost ?? 0) : null, sales?.Credit ?? 0, purchases?.Count ?? 0,
+            purchases?.Total ?? 0, purchases?.Transport ?? 0, purchases?.Credit ?? 0, cost ? stockValue : null));
     }
 
     // ----- Shared posting helpers -----
@@ -499,10 +500,11 @@ internal static class TradeEndpoints
         var (products, party, creator) = await Names(db, actor, sale.Lines.Select(l => l.ProductId), sale.CustomerId,
             sale.CreatedBy, ct);
         return new TradeDocument(sale.Id, Display(DocumentKind.Sale, sale.Number), sale.BranchId, sale.CustomerId, party,
-            sale.BusinessDate, sale.Total, sale.Paid, sale.Balance, null, sale.CostOfGoods, sale.Note, creator,
-            sale.CreatedAt,
+            sale.BusinessDate, sale.Total, sale.Paid, sale.Balance, null, SeesCost(actor) ? sale.CostOfGoods : null,
+            sale.Note, creator, sale.CreatedAt,
             sale.Lines.OrderBy(l => l.LineNumber).Select(l => new TradeLineInfo(l.ProductId, products[l.ProductId].Code,
-                products[l.ProductId].Name, products[l.ProductId].Unit, l.Quantity, l.Rate, l.Discount, l.Amount, l.Cost)).ToList(),
+                products[l.ProductId].Name, products[l.ProductId].Unit, l.Quantity, l.Rate, l.Discount, l.Amount,
+                SeesCost(actor) ? l.Cost : null)).ToList(),
             sale.Payments.OrderBy(p => p.Mode).Select(p => new PaymentInfo(p.Mode, p.Amount)).ToList());
     }
 
@@ -522,6 +524,9 @@ internal static class TradeEndpoints
     }
 
     // ----- Access and lookups -----
+
+    /// <summary>Owners and managers see stock cost and profit; staff see quantities and selling figures only.</summary>
+    private static bool SeesCost(Actor actor) => actor.Role != AccountRole.Staff;
 
     internal static Task<bool> CanUseBranch(MarketDb db, Actor actor, Guid branchId, CancellationToken ct) =>
         actor.IsOwner
