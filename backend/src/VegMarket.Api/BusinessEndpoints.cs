@@ -121,6 +121,10 @@ internal static class BusinessEndpoints
                     : entry.Action.StartsWith("product.")
                     ? db.Products.Where(p => p.OrganizationId == entry.OrganizationId && p.Id == entry.EntityId)
                         .Select(p => p.Name).FirstOrDefault()
+                    : entry.Action.StartsWith("party.")
+                    ? db.Parties.Where(p => p.OrganizationId == entry.OrganizationId && p.Id == entry.EntityId)
+                        .Select(p => p.Name).FirstOrDefault()
+                    : entry.Action.StartsWith("sale.") || entry.Action.StartsWith("purchase.") ? null
                     : entry.Action.StartsWith("category.")
                     ? db.ProductCategories.Where(c => c.OrganizationId == entry.OrganizationId && c.Id == entry.EntityId)
                         .Select(c => c.Name).FirstOrDefault()

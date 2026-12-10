@@ -13,6 +13,15 @@ public sealed class MarketDb(DbContextOptions<MarketDb> options) : DbContext(opt
     public DbSet<AuditEntry> AuditLogs => Set<AuditEntry>();
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<Party> Parties => Set<Party>();
+    public DbSet<DocumentCounter> DocumentCounters => Set<DocumentCounter>();
+    public DbSet<Purchase> Purchases => Set<Purchase>();
+    public DbSet<PurchaseLine> PurchaseLines => Set<PurchaseLine>();
+    public DbSet<Sale> Sales => Set<Sale>();
+    public DbSet<SaleLine> SaleLines => Set<SaleLine>();
+    public DbSet<StockBalance> StockBalances => Set<StockBalance>();
+    public DbSet<StockLayer> StockLayers => Set<StockLayer>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -78,5 +87,164 @@ public sealed class MarketDb(DbContextOptions<MarketDb> options) : DbContext(opt
             .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         products.HasOne<User>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.CreatedBy })
             .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        products.Property(x => x.RetailPrice).HasPrecision(12, 2);
+        products.Property(x => x.WholesalePrice).HasPrecision(12, 2);
+        products.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_Products_RetailPrice", "\"RetailPrice\" IS NULL OR \"RetailPrice\" >= 0");
+            t.HasCheckConstraint("CK_Products_WholesalePrice", "\"WholesalePrice\" IS NULL OR \"WholesalePrice\" >= 0");
+        });
+
+        OnTradeCreating(model);
     }
+
+    private static void OnTradeCreating(ModelBuilder model)
+    {
+        var parties = model.Entity<Party>();
+        parties.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16);
+        parties.Property(x => x.Name).HasMaxLength(100);
+        parties.Property(x => x.Phone).HasMaxLength(20);
+        parties.Property(x => x.Address).HasMaxLength(300);
+        parties.HasAlternateKey(x => new { x.OrganizationId, x.Id });
+        parties.HasIndex(x => new { x.OrganizationId, x.Kind, x.Name });
+        parties.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+        parties.HasOne<User>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.CreatedBy })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+
+        var counters = model.Entity<DocumentCounter>();
+        counters.HasKey(x => new { x.OrganizationId, x.BranchId, x.Kind });
+        counters.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16);
+        counters.HasOne<Branch>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.BranchId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+
+        var purchases = model.Entity<Purchase>();
+        purchases.HasAlternateKey(x => new { x.OrganizationId, x.Id });
+        purchases.HasIndex(x => new { x.OrganizationId, x.ClientRequestId }).IsUnique();
+        purchases.HasIndex(x => new { x.OrganizationId, x.BranchId, x.Number }).IsUnique();
+        purchases.HasIndex(x => new { x.OrganizationId, x.BranchId, x.BusinessDate });
+        purchases.HasIndex(x => new { x.OrganizationId, x.SupplierId });
+        Money(purchases.Property(x => x.Total));
+        Money(purchases.Property(x => x.Paid));
+        Money(purchases.Property(x => x.Balance));
+        Money(purchases.Property(x => x.TransportCharges));
+        purchases.Property(x => x.Note).HasMaxLength(300);
+        purchases.ToTable(t => t.HasCheckConstraint("CK_Purchases_Amounts",
+            "\"Total\" >= 0 AND \"Paid\" >= 0 AND \"TransportCharges\" >= 0 AND \"Balance\" = \"Total\" - \"Paid\" AND \"Balance\" >= 0"));
+        purchases.HasOne<Branch>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.BranchId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        purchases.HasOne<Party>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.SupplierId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        purchases.HasOne<User>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.CreatedBy })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        purchases.HasMany(x => x.Lines).WithOne().HasForeignKey(x => new { x.OrganizationId, x.PurchaseId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        purchases.HasMany(x => x.Payments).WithOne().HasForeignKey(x => x.PurchaseId).OnDelete(DeleteBehavior.Restrict);
+
+        var purchaseLines = model.Entity<PurchaseLine>();
+        purchaseLines.HasAlternateKey(x => new { x.OrganizationId, x.Id });
+        purchaseLines.HasIndex(x => new { x.OrganizationId, x.PurchaseId, x.LineNumber }).IsUnique();
+        Quantity(purchaseLines.Property(x => x.Quantity));
+        Rate(purchaseLines.Property(x => x.Rate));
+        Money(purchaseLines.Property(x => x.Discount));
+        Money(purchaseLines.Property(x => x.Amount));
+        purchaseLines.ToTable(t => t.HasCheckConstraint("CK_PurchaseLines_Amounts",
+            "\"Quantity\" > 0 AND \"Rate\" >= 0 AND \"Discount\" >= 0 AND \"Amount\" >= 0"));
+        purchaseLines.HasOne<Product>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.ProductId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+
+        var purchasePayments = model.Entity<PurchasePayment>();
+        purchasePayments.HasKey(x => new { x.PurchaseId, x.Mode });
+        purchasePayments.Property(x => x.Mode).HasConversion<string>().HasMaxLength(16);
+        Money(purchasePayments.Property(x => x.Amount));
+        purchasePayments.ToTable(t => t.HasCheckConstraint("CK_PurchasePayments_Amount", "\"Amount\" > 0"));
+
+        var sales = model.Entity<Sale>();
+        sales.HasAlternateKey(x => new { x.OrganizationId, x.Id });
+        sales.HasIndex(x => new { x.OrganizationId, x.ClientRequestId }).IsUnique();
+        sales.HasIndex(x => new { x.OrganizationId, x.BranchId, x.Number }).IsUnique();
+        sales.HasIndex(x => new { x.OrganizationId, x.BranchId, x.BusinessDate });
+        sales.HasIndex(x => new { x.OrganizationId, x.CustomerId });
+        Money(sales.Property(x => x.Total));
+        Money(sales.Property(x => x.Paid));
+        Money(sales.Property(x => x.Balance));
+        Money(sales.Property(x => x.CostOfGoods));
+        sales.Property(x => x.Note).HasMaxLength(300);
+        sales.ToTable(t => t.HasCheckConstraint("CK_Sales_Amounts",
+            "\"Total\" >= 0 AND \"Paid\" >= 0 AND \"CostOfGoods\" >= 0 AND \"Balance\" = \"Total\" - \"Paid\" AND \"Balance\" >= 0"));
+        sales.HasOne<Branch>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.BranchId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        sales.HasOne<Party>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.CustomerId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        sales.HasOne<User>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.CreatedBy })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        sales.HasMany(x => x.Lines).WithOne().HasForeignKey(x => new { x.OrganizationId, x.SaleId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        sales.HasMany(x => x.Payments).WithOne().HasForeignKey(x => x.SaleId).OnDelete(DeleteBehavior.Restrict);
+
+        var saleLines = model.Entity<SaleLine>();
+        saleLines.HasIndex(x => new { x.OrganizationId, x.SaleId, x.LineNumber }).IsUnique();
+        Quantity(saleLines.Property(x => x.Quantity));
+        Rate(saleLines.Property(x => x.Rate));
+        Money(saleLines.Property(x => x.Discount));
+        Money(saleLines.Property(x => x.Amount));
+        Money(saleLines.Property(x => x.Cost));
+        saleLines.ToTable(t => t.HasCheckConstraint("CK_SaleLines_Amounts",
+            "\"Quantity\" > 0 AND \"Rate\" >= 0 AND \"Discount\" >= 0 AND \"Amount\" >= 0 AND \"Cost\" >= 0"));
+        saleLines.HasOne<Product>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.ProductId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+
+        var salePayments = model.Entity<SalePayment>();
+        salePayments.HasKey(x => new { x.SaleId, x.Mode });
+        salePayments.Property(x => x.Mode).HasConversion<string>().HasMaxLength(16);
+        Money(salePayments.Property(x => x.Amount));
+        salePayments.ToTable(t => t.HasCheckConstraint("CK_SalePayments_Amount", "\"Amount\" > 0"));
+
+        var balances = model.Entity<StockBalance>();
+        balances.HasKey(x => new { x.OrganizationId, x.BranchId, x.ProductId });
+        Quantity(balances.Property(x => x.Quantity), 14);
+        Money(balances.Property(x => x.Value), 16);
+        balances.ToTable(t => t.HasCheckConstraint("CK_StockBalances_NotNegative", "\"Quantity\" >= 0 AND \"Value\" >= 0"));
+        balances.HasOne<Branch>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.BranchId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        balances.HasOne<Product>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.ProductId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+
+        var layers = model.Entity<StockLayer>();
+        Quantity(layers.Property(x => x.Quantity));
+        Quantity(layers.Property(x => x.RemainingQuantity));
+        Money(layers.Property(x => x.RemainingValue), 16);
+        layers.HasIndex(x => new { x.OrganizationId, x.BranchId, x.ProductId, x.CreatedAt, x.Id })
+            .HasFilter("\"RemainingQuantity\" > 0");
+        layers.HasIndex(x => new { x.OrganizationId, x.SourceLineId }).IsUnique();
+        layers.ToTable(t => t.HasCheckConstraint("CK_StockLayers_Remaining",
+            "\"RemainingQuantity\" >= 0 AND \"RemainingQuantity\" <= \"Quantity\" AND \"RemainingValue\" >= 0"));
+        layers.HasOne<Branch>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.BranchId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        layers.HasOne<Product>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.ProductId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+
+        var movements = model.Entity<StockMovement>();
+        movements.Property(x => x.Id).UseIdentityAlwaysColumn();
+        movements.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16);
+        Quantity(movements.Property(x => x.Quantity), 14);
+        Money(movements.Property(x => x.Value), 16);
+        Quantity(movements.Property(x => x.QuantityAfter), 14);
+        movements.HasIndex(x => new { x.OrganizationId, x.BranchId, x.ProductId, x.Id });
+        movements.HasIndex(x => new { x.OrganizationId, x.DocumentId });
+        movements.HasOne<Branch>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.BranchId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        movements.HasOne<Product>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.ProductId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        movements.HasOne<User>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.CreatedBy })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+    }
+
+    private static void Money(Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<decimal> property,
+        int precision = 14) => property.HasPrecision(precision, 2);
+
+    private static void Rate(Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<decimal> property) =>
+        property.HasPrecision(12, 2);
+
+    private static void Quantity(Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<decimal> property,
+        int precision = 12) => property.HasPrecision(precision, 3);
 }
