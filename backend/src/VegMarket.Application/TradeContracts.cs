@@ -23,10 +23,10 @@ public sealed record PostPurchase(Guid ClientRequestId, Guid? SupplierId, TradeL
 public sealed record PostSale(Guid ClientRequestId, Guid? CustomerId, TradeLineInput[] Lines,
     PaymentInput[] Payments, string? Note = null);
 
-/// <summary>Returned is the quantity of this line already taken back by returns.</summary>
+/// <summary>Returned and ReturnedAmount are the quantity and amount of this line already taken back by returns.</summary>
 public sealed record TradeLineInfo(Guid ProductId, string ProductCode, string ProductName, SellingUnit Unit,
     decimal Quantity, decimal Rate, decimal Discount, decimal Amount, decimal? Cost, int LineNumber = 0,
-    decimal Returned = 0);
+    decimal Returned = 0, decimal ReturnedAmount = 0);
 public sealed record PaymentInfo(PaymentMode Mode, decimal Amount);
 public sealed record TradeDocument(Guid Id, string Number, Guid BranchId, Guid? PartyId, string? PartyName,
     DateOnly BusinessDate, decimal Total, decimal Paid, decimal Balance, decimal? TransportCharges,

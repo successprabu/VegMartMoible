@@ -534,7 +534,8 @@ internal static partial class TradeEndpoints
             purchase.TransportCharges, null, purchase.Note, creator, purchase.CreatedAt,
             purchase.Lines.OrderBy(l => l.LineNumber).Select(l => new TradeLineInfo(l.ProductId, products[l.ProductId].Code,
                 products[l.ProductId].Name, products[l.ProductId].Unit, l.Quantity, l.Rate, l.Discount, l.Amount, null,
-                l.LineNumber, returns.Returned.GetValueOrDefault(l.Id))).ToList(),
+                l.LineNumber, returns.Returned.GetValueOrDefault(l.Id).Quantity,
+                returns.Returned.GetValueOrDefault(l.Id).Amount)).ToList(),
             purchase.Payments.OrderBy(p => p.Mode).Select(p => new PaymentInfo(p.Mode, p.Amount)).ToList())
         {
             Outstanding = purchase.Balance - returns.Summaries.Sum(r => r.Credit), Returns = returns.Summaries
@@ -555,7 +556,8 @@ internal static partial class TradeEndpoints
             sale.Note, creator, sale.CreatedAt,
             sale.Lines.OrderBy(l => l.LineNumber).Select(l => new TradeLineInfo(l.ProductId, products[l.ProductId].Code,
                 products[l.ProductId].Name, products[l.ProductId].Unit, l.Quantity, l.Rate, l.Discount, l.Amount,
-                SeesCost(actor) ? l.Cost : null, l.LineNumber, returns.Returned.GetValueOrDefault(l.Id))).ToList(),
+                SeesCost(actor) ? l.Cost : null, l.LineNumber, returns.Returned.GetValueOrDefault(l.Id).Quantity,
+                returns.Returned.GetValueOrDefault(l.Id).Amount)).ToList(),
             sale.Payments.OrderBy(p => p.Mode).Select(p => new PaymentInfo(p.Mode, p.Amount)).ToList())
         {
             Outstanding = sale.Balance - returns.Summaries.Sum(r => r.Credit), Returns = returns.Summaries

@@ -247,7 +247,7 @@ internal static partial class TradeEndpoints
     }
 
     /// <summary>The returns of one bill: quantity returned per bill line, and a summary of each return.</summary>
-    private static async Task<(Dictionary<Guid, decimal> Returned, List<ReturnSummary> Summaries)> ReturnsOf(MarketDb db,
+    private static async Task<(Dictionary<Guid, (decimal Quantity, decimal Amount)> Returned, List<ReturnSummary> Summaries)> ReturnsOf(MarketDb db,
         Actor actor, Guid? saleId, Guid? purchaseId, string sourceNumber, string? partyName, CancellationToken ct)
     {
         var rows = await db.Returns.AsNoTracking()
@@ -257,10 +257,10 @@ internal static partial class TradeEndpoints
             .Select(r => new
             {
                 r.Id, r.Number, r.Kind, r.Total, r.Refunded, r.Credit, r.CreatedAt,
-                Lines = r.Lines.Select(l => new { l.SourceLineId, l.Quantity }).ToList()
+                Lines = r.Lines.Select(l => new { l.SourceLineId, l.Quantity, l.Amount }).ToList()
             }).ToListAsync(ct);
         var returned = rows.SelectMany(r => r.Lines).GroupBy(l => l.SourceLineId)
-            .ToDictionary(g => g.Key, g => g.Sum(l => l.Quantity));
+            .ToDictionary(g => g.Key, g => (g.Sum(l => l.Quantity), g.Sum(l => l.Amount)));
         return (returned, rows.Select(r => new ReturnSummary(r.Id, Display(r.Kind, r.Number), r.Kind, sourceNumber,
             partyName, r.Total, r.Refunded, r.Credit, r.Lines.Count, r.CreatedAt)).ToList());
     }

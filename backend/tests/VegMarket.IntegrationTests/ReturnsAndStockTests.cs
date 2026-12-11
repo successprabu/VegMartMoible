@@ -38,6 +38,7 @@ public sealed partial class TradeWorkflowTests
         var bill = (await owner.GetFromJsonAsync<TradeDocument>($"/api/v1/branches/{branch}/sales/{sale.Id}", JsonOptions))!;
         Assert.Equal(300m, bill.Outstanding);
         Assert.Equal(5m, Assert.Single(bill.Lines).Returned);
+        Assert.Equal(200m, bill.Lines[0].ReturnedAmount);
         Assert.Equal("SR-00001", Assert.Single(bill.Returns).Number);
 
         // Only ₹300 is still owed, so returning the last ₹400 needs at least ₹100 paid back.
