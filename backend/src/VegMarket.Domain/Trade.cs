@@ -4,9 +4,9 @@ public enum PartyKind { Customer, Supplier }
 
 public enum PaymentMode { Cash, Upi, Card, Bank }
 
-public enum DocumentKind { Purchase, Sale }
+public enum DocumentKind { Purchase, Sale, SaleReturn, PurchaseReturn, Adjustment }
 
-public enum MovementKind { Purchase, Sale }
+public enum MovementKind { Purchase, Sale, SaleReturn, PurchaseReturn, Adjustment }
 
 /// <summary>A customer or a supplier/farmer of the organization.</summary>
 public sealed class Party

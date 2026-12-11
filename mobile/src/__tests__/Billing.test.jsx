@@ -33,9 +33,9 @@ test('a cashier bills a decimal quantity paid in cash with one tap per step', as
     retailPrice: 40, wholesalePrice: 35 };
   const posted = { id: 's1', number: 'S-00001', branchId: 'b1', partyId: null, partyName: null, businessDate: '2026-12-10',
     total: 60, paid: 60, balance: 0, transportCharges: null, costOfGoods: null, note: null, createdBy: 'Cashier',
-    createdAt: '2026-12-10T10:00:00Z', payments: [{ mode: 'Cash', amount: 60 }],
+    createdAt: '2026-12-10T10:00:00Z', payments: [{ mode: 'Cash', amount: 60 }], outstanding: 0, returns: [],
     lines: [{ productId: 'p1', productCode: 'TOMATO', productName: 'Tomato', unit: 'Kilogram', quantity: 1.5, rate: 40,
-      discount: 0, amount: 60, cost: null }] };
+      discount: 0, amount: 60, cost: null, lineNumber: 1, returned: 0, returnedAmount: 0 }] };
   api.mockImplementation(async (path, init) => {
     if (path === '/branches') return [branch];
     if (path.endsWith('/today')) return { salesCount: 0, sales: 0, purchases: 0, purchaseCount: 0, grossProfit: null,

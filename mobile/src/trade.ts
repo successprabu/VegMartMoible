@@ -7,23 +7,37 @@ export type PaymentMode = 'Cash' | 'Upi' | 'Card' | 'Bank';
 export type TradeKind = 'sale' | 'purchase';
 export type Party = { id: string; kind: PartyKind; name: string; phone: string | null; address: string | null;
   active: boolean; balance: number };
-export type StockItem = { productId: string; code: string; name: string; unit: Unit; quantity: number; value: number;
-  retailPrice: number | null; wholesalePrice: number | null };
+/** Prices are what this branch bills at. branchRetailPrice and branchWholesalePrice are its own overrides. */
+export type StockItem = { productId: string; code: string; name: string; unit: Unit; quantity: number;
+  value: number | null; retailPrice: number | null; wholesalePrice: number | null; branchRetailPrice?: number | null;
+  branchWholesalePrice?: number | null; minimumStock?: number | null; low?: boolean };
 export type StockPage = { items: StockItem[]; nextAfter: string | null };
 export type TradeLine = { productId: string; productCode: string; productName: string; unit: Unit; quantity: number;
-  rate: number; discount: number; amount: number; cost: number | null };
+  rate: number; discount: number; amount: number; cost: number | null; lineNumber: number; returned: number;
+  returnedAmount: number };
+export type ReturnKind = 'SaleReturn' | 'PurchaseReturn';
+export type ReturnSummary = { id: string; number: string; kind: ReturnKind; sourceNumber: string;
+  partyName: string | null; total: number; refunded: number; credit: number; items: number; createdAt: string };
+export type ReturnPage = { items: ReturnSummary[]; nextBefore: number | null };
+export type ReturnDocument = { id: string; number: string; kind: ReturnKind; branchId: string; sourceId: string;
+  sourceNumber: string; partyId: string | null; partyName: string | null; businessDate: string; total: number;
+  refunded: number; credit: number; cost: number | null; note: string | null; createdBy: string; createdAt: string;
+  lines: TradeLine[]; payments: { mode: PaymentMode; amount: number }[] };
+export type AdjustmentReason = 'Count' | 'Damaged' | 'Other';
 export type TradeDocument = { id: string; number: string; branchId: string; partyId: string | null;
   partyName: string | null; businessDate: string; total: number; paid: number; balance: number;
   transportCharges: number | null; costOfGoods: number | null; note: string | null; createdBy: string;
-  createdAt: string; lines: TradeLine[]; payments: { mode: PaymentMode; amount: number }[] };
+  createdAt: string; lines: TradeLine[]; payments: { mode: PaymentMode; amount: number }[]; outstanding: number;
+  returns: ReturnSummary[] };
 export type TradeSummary = { id: string; number: string; partyName: string | null; total: number; balance: number;
   items: number; createdAt: string };
 export type TradePage = { items: TradeSummary[]; nextBefore: number | null };
-export type Movement = { id: number; kind: 'Purchase' | 'Sale'; documentNumber: string; quantity: number; value: number;
+export type MovementKind = 'Purchase' | 'Sale' | 'SaleReturn' | 'PurchaseReturn' | 'Adjustment';
+export type Movement = { id: number; kind: MovementKind; documentNumber: string; quantity: number; value: number;
   quantityAfter: number; businessDate: string; createdAt: string };
 export type DaySummary = { businessDate: string; salesCount: number; sales: number; costOfGoods: number;
   grossProfit: number; creditSales: number; purchaseCount: number; purchases: number; transportCharges: number;
-  creditPurchases: number; stockValue: number };
+  creditPurchases: number; stockValue: number; salesReturns: number; purchaseReturns: number; lowStock: number };
 
 export const unitShort = { Kilogram: 'kg', Gram: 'g', Piece: 'pc', Bag: 'bag', Box: 'box', Bunch: 'bunch' } as const;
 
@@ -60,6 +74,17 @@ export function toUnits(text: string, scale: number): number | null {
   const match = /^(\d{0,12})(?:[.,](\d*))?$/.exec(text.trim());
   if (!match || (!match[1] && !match[2]) || (match[2]?.length ?? 0) > scale) return null;
   return Number(match[1] || '0') * 10 ** scale + Number((match[2] ?? '').padEnd(scale, '0') || '0');
+}
+
+/**
+ * A returned quantity's share of a posted line amount, in paise, matching the API: proportional and rounded,
+ * with the return that takes the last of the line taking whatever is left.
+ */
+export function returnSharePaise(line: TradeLine, quantityMilli: number) {
+  const lineMilli = Math.round(line.quantity * 1000);
+  const remaining = Math.round(line.amount * 100) - Math.round(line.returnedAmount * 100);
+  if (Math.round(line.returned * 1000) + quantityMilli === lineMilli) return remaining;
+  return Math.min(remaining, Math.round(Math.round(line.amount * 100) * quantityMilli / lineMilli));
 }
 
 /** Line amount in paise, matching the API: quantity × rate rounded half away from zero, less the discount. */

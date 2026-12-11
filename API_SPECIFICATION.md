@@ -32,12 +32,20 @@ All routes below use `/api/v1`. Authenticated requests carry a Bearer access tok
 | POST /branches/{branchId}/sales | Post a sale: checks stock, takes FIFO cost, records split payments and credit |
 | GET /branches/{branchId}/sales?before= | Page through sales, 30 at a time, newest first |
 | GET /branches/{branchId}/sales/{id} | Sale bill with lines, payments and (owners and managers) cost |
-| GET /branches/{branchId}/stock?search=&after=&inStock= | Quantity and FIFO value on hand per product, 30 per page |
+| GET /branches/{branchId}/stock?search=&after=&inStock=&low= | Quantity and FIFO value on hand per product, 30 per page, with the branch's prices, minimum stock and a `low` flag |
 | GET /branches/{branchId}/stock/{productId}/movements?before= | Stock ledger for one product, 50 per page, newest first |
-| GET /branches/{branchId}/today | Today's sales, cost, gross profit, credit, purchases, transport and stock value |
+| GET /branches/{branchId}/today | Today's sales, cost, gross profit, credit, purchases, transport, stock value, sale and purchase returns and the low-stock count |
+| POST /branches/{branchId}/sales/{id}/returns | Return lines of a sale by `lineNumber` and `quantity`. Goods go back into stock at the cost they left with |
+| POST /branches/{branchId}/purchases/{id}/returns | Return lines of a purchase to the supplier. Takes the purchase's own batch first, then the oldest stock |
+| GET /branches/{branchId}/returns?kind=SaleReturn&before= | Page through sale or purchase returns, 30 at a time, newest first |
+| GET /branches/{branchId}/returns/{id} | Return with lines, refunds and the amount taken off the bill's credit |
+| POST /branches/{branchId}/stock-adjustments | Owners and managers post counted quantities; the API posts the difference. Reason `Count`, `Damaged` or `Other` (needs a note) |
+| PUT /branches/{branchId}/products/{productId}/settings | Owners and managers set the branch's own retail and wholesale price and minimum stock. Nulls fall back to the catalog and switch the alert off |
 
 Authorization is checked against current API state. Out-of-scope branch writes return 404. Invalid input returns a validation problem. Duplicate identifiers return 409. The API exposes unauthenticated `/health/live` and `/health/ready` endpoints.
 
 Trade routes accept a branch the account is assigned to (owners: any branch of the business) and return 404 otherwise. Each bill carries a `clientRequestId` the app creates once per bill and reuses on retry: a repeat returns the bill already posted with 200 instead of posting again, and reusing it for another branch returns 409. Lines take `quantity` (up to 3 decimals), `rate` and `discount` (up to 2 decimals). Payments take one entry per mode (`Cash`, `Upi`, `Card`, `Bank`) and cannot exceed the total. An unpaid balance needs a customer or supplier. A sale that asks for more than the branch holds returns 409 with a `shortages` list of `productId`, `requested` and `available`. A busy branch (database deadlock) returns 503 and the app can retry with the same request id. Staff accounts receive `null` for stock value, cost of goods and gross profit. Bill numbers run per branch as `S-00001` and `P-00001`.
 
 Assigned managers and staff can read active catalog entries. Owners can read inactive products as well. Product pages contain up to 30 entries and a `nextAfter` cursor. Use the returned cursor with the same filters to load the next page.
+
+Returns take `clientRequestId`, `lines` and `payments` (what is paid back now). The return total is each line's share of its posted amount, proportional and rounded to paise, with the return that takes the last of a line taking whatever is left. Whatever is not paid back comes off what is still owed on the bill (`outstanding` on the bill) and cannot exceed it, so a fully paid bill needs the whole return paid back. Asking for more than is left on a line returns 409 with a `lines` list of `lineNumber` and `returnable`; a purchase return that would take stock below zero returns 409 with `shortages`. Bills now carry `outstanding`, `returns` and, per line, `lineNumber`, `returned` and `returnedAmount`. Return numbers run per branch as `SR-00001` and `PR-00001`, stock counts as `A-00001`.

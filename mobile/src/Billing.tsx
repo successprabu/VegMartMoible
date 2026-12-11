@@ -6,18 +6,20 @@ import Plus from 'lucide-react-native/icons/plus';
 import ReceiptText from 'lucide-react-native/icons/receipt-text';
 import ShoppingBasket from 'lucide-react-native/icons/shopping-basket';
 import Trash2 from 'lucide-react-native/icons/trash-2';
+import Undo2 from 'lucide-react-native/icons/undo-2';
 import UserRound from 'lucide-react-native/icons/user-round';
 import { ApiError, api, Branch, errorMessage, Profile } from './api';
 import { BranchSelector, useWorkingBranch } from './Branches';
 import { usePreferences, useUi } from './preferences';
 import { Parties } from './Parties';
+import { ReturnComposer, ReturnDetail, ShareButton } from './Returns';
 import {
-  afterPosting, asNumber, fromUnits, linePaise, money, Party, PaymentMode, quantity, StockItem, StockPage, toUnits,
-  TradeDocument, TradeKind, TradePage, tradeKey, unitShort, useToday,
+  afterPosting, asNumber, fromUnits, linePaise, money, Party, PaymentMode, quantity, ReturnDocument, ReturnPage,
+  StockItem, StockPage, toUnits, TradeDocument, TradeKind, TradePage, tradeKey, unitShort, useToday,
 } from './trade';
 import {
-  Body, Button, Card, Divider, ErrorText, Eyebrow, Field, Heading, Hero, IconButton, Row, Screen, Segmented, Sheet,
-  ThemeToggle, layout, radius,
+  Amount, Body, Button, Card, Divider, ErrorText, Eyebrow, Field, Heading, Hero, IconButton, Row, Screen, Segmented,
+  Sheet, SmallField, ThemeToggle, layout,
 } from './ui';
 
 type Line = { key: string; item: StockItem; quantity: string; rate: string; discount: string };
@@ -76,32 +78,6 @@ export function ProductPicker({ profile, branchId, kind, close, pick }: {
             item.retailPrice != null ? `${money(item.retailPrice)}/${unitShort[item.unit]}` : null].filter(Boolean).join(' · ')} />
       </Card>} />
   </Sheet>;
-}
-
-function Amount({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
-  const { color } = useUi();
-  return <View style={layout.between}>
-    <Text style={{ color: strong ? color.text : color.muted, fontSize: strong ? 17 : 15, fontWeight: strong ? '800' : '600' }}>
-      {label}
-    </Text>
-    <Text style={{ color: color.text, fontSize: strong ? 20 : 15, fontWeight: strong ? '800' : '600' }}>{value}</Text>
-  </View>;
-}
-
-function SmallField({ label, value, change, suffix, error }: {
-  label: string; value: string; change: (text: string) => void; suffix?: string; error?: boolean;
-}) {
-  const { color } = useUi();
-  return <View style={{ flex: 1, gap: 5 }}>
-    <Text style={{ color: color.muted, fontSize: 12.5, fontWeight: '700' }}>{label}</Text>
-    <View style={[layout.row, { gap: 6, minHeight: 48, paddingHorizontal: 12, borderRadius: radius.field, borderWidth: 1,
-      backgroundColor: color.soft, borderColor: error ? color.error : color.border }]}>
-      <TextInput accessibilityLabel={label} value={value} onChangeText={change} keyboardType="decimal-pad"
-        selectTextOnFocus style={{ flex: 1, minWidth: 0, color: color.text, fontSize: 17, fontWeight: '700',
-          paddingVertical: 8 }} />
-      {suffix ? <Text style={{ color: color.muted, fontSize: 13 }}>{suffix}</Text> : null}
-    </View>
-  </View>;
 }
 
 function shortageMessage(error: unknown, lines: Line[]) {
@@ -241,19 +217,22 @@ function BillComposer({ profile, branch, kind, close, posted }: {
   </Sheet>;
 }
 
-export function BillDetail({ profile, branchId, kind, id, initial, close, again }: {
-  profile: Profile; branchId: string; kind: TradeKind; id: string; initial?: TradeDocument; close: () => void;
+export function BillDetail({ profile, branch, kind, id, initial, close, again }: {
+  profile: Profile; branch: Branch; kind: TradeKind; id: string; initial?: TradeDocument; close: () => void;
   again?: () => void;
 }) {
   const { t, color } = useUi();
   const language = usePreferences(state => state.language);
+  const [returning, setReturning] = useState(0);
+  const [openReturn, setOpenReturn] = useState<{ id: string; initial?: ReturnDocument }>();
   const query = useQuery({
-    queryKey: [...tradeKey(profile, branchId), kind, id],
-    queryFn: ({ signal }) => api<TradeDocument>(`/branches/${branchId}/${kind === 'sale' ? 'sales' : 'purchases'}/${id}`,
+    queryKey: [...tradeKey(profile, branch.id), kind, id],
+    queryFn: ({ signal }) => api<TradeDocument>(`/branches/${branch.id}/${kind === 'sale' ? 'sales' : 'purchases'}/${id}`,
       { signal }),
     initialData: initial,
   });
   const bill = query.data;
+  const returnable = !!bill?.lines.some(line => line.returned < line.quantity);
   const time = bill ? new Intl.DateTimeFormat(language === 'ta' ? 'ta-IN' : 'en-IN', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: profile.timeZone,
   }).format(new Date(bill.createdAt)) : '';
@@ -282,11 +261,26 @@ export function BillDetail({ profile, branchId, kind, id, initial, close, again 
         {bill.payments.map(payment => <Amount key={payment.mode} label={t[modeLabel[payment.mode]]} value={money(payment.amount)} />)}
         {bill.balance > 0 ? <Amount label={t.creditBalance} value={money(bill.balance)} /> : null}
         {bill.transportCharges ? <Amount label={t.transportCharges} value={money(bill.transportCharges)} /> : null}
-        {bill.costOfGoods != null ? <Amount label={t.grossProfit} value={money(bill.total - bill.costOfGoods)} /> : null}
+        {bill.costOfGoods != null && !bill.returns.length
+          ? <Amount label={t.grossProfit} value={money(bill.total - bill.costOfGoods)} /> : null}
       </Card>
+      {bill.returns.length ? <Card style={{ paddingVertical: 6, gap: 0 }}>
+        <Eyebrow>{t.returns}</Eyebrow>
+        {bill.returns.map(entry => <Row key={entry.id} label={entry.number} value={money(entry.total)}
+          icon={<Undo2 color={color.primary} size={19} />} action={() => setOpenReturn({ id: entry.id })} />)}
+        {bill.balance > 0 ? <Amount label={t.stillOwed} value={money(bill.outstanding)} /> : null}
+      </Card> : null}
+      <ShareButton profile={profile} branch={branch} item={{ type: 'bill', kind, document: bill }} />
+      {returnable ? <Button quiet label={t.returnItems} action={() => setReturning(value => value + 1)}
+        icon={<Undo2 color={color.primary} size={19} />} /> : null}
       {again ? <Button label={kind === 'sale' ? t.newSale : t.newPurchase} action={again}
         icon={<Plus color={color.onPrimary} size={20} />} /> : null}
     </> : <Body>{t.loading}</Body>}
+    {bill && returning ? <ReturnComposer key={returning} profile={profile} branch={branch} kind={kind} bill={bill}
+      close={() => setReturning(0)}
+      posted={document => { setReturning(0); setOpenReturn({ id: document.id, initial: document }); }} /> : null}
+    {openReturn ? <ReturnDetail profile={profile} branch={branch} id={openReturn.id} initial={openReturn.initial}
+      close={() => setOpenReturn(undefined)} /> : null}
   </Sheet>;
 }
 
@@ -296,9 +290,11 @@ function TodayHero({ profile, branchId, kind }: { profile: Profile; branchId: st
   const sale = kind === 'sale';
   const lines = today ? sale
     ? [`${today.salesCount} ${t.bills}`, today.grossProfit != null ? `${t.grossProfit} ${money(today.grossProfit)}` : null,
-      today.creditSales ? `${t.credit} ${money(today.creditSales)}` : null]
+      today.creditSales ? `${t.credit} ${money(today.creditSales)}` : null,
+      today.salesReturns ? `${t.returns} ${money(today.salesReturns)}` : null]
     : [`${today.purchaseCount} ${t.bills}`, today.creditPurchases ? `${t.credit} ${money(today.creditPurchases)}` : null,
-      today.transportCharges ? `${t.transport} ${money(today.transportCharges)}` : null] : [];
+      today.transportCharges ? `${t.transport} ${money(today.transportCharges)}` : null,
+      today.purchaseReturns ? `${t.returns} ${money(today.purchaseReturns)}` : null] : [];
   return <Hero>
     <View style={{ gap: 6, paddingRight: 96, minHeight: 92 }}>
       <Eyebrow tone={color.bannerMuted}>{sale ? t.todaySales : t.todayPurchases}</Eyebrow>
@@ -316,6 +312,8 @@ export function TradeScreen({ profile, kind }: { profile: Profile; kind: TradeKi
   const branch = useWorkingBranch(profile);
   const [composer, setComposer] = useState(0);
   const [open, setOpen] = useState<{ id: string; initial?: TradeDocument; fresh?: boolean }>();
+  const [list, setList] = useState<'bills' | 'returns'>('bills');
+  const [openReturn, setOpenReturn] = useState<string>();
   const sale = kind === 'sale';
   const path = sale ? 'sales' : 'purchases';
   const bills = useInfiniteQuery({
@@ -327,6 +325,15 @@ export function TradeScreen({ profile, kind }: { profile: Profile; kind: TradeKi
     enabled: !!branch,
   });
   const items = useMemo(() => bills.data?.pages.flatMap(page => page.items) ?? [], [bills.data]);
+  const returns = useInfiniteQuery({
+    queryKey: [...tradeKey(profile, branch?.id ?? ''), 'returns', kind],
+    initialPageParam: null as number | null,
+    queryFn: ({ pageParam, signal }) => api<ReturnPage>(`/branches/${branch!.id}/returns?kind=${
+      sale ? 'SaleReturn' : 'PurchaseReturn'}${pageParam ? `&before=${pageParam}` : ''}`, { signal }),
+    getNextPageParam: page => page.nextBefore,
+    enabled: !!branch && list === 'returns',
+  });
+  const returned = useMemo(() => returns.data?.pages.flatMap(page => page.items) ?? [], [returns.data]);
   const Icon = sale ? ReceiptText : ShoppingBasket;
   return <Screen>
     <View style={layout.between}>
@@ -338,7 +345,35 @@ export function TradeScreen({ profile, kind }: { profile: Profile; kind: TradeKi
       <TodayHero profile={profile} branchId={branch.id} kind={kind} />
       <Button label={sale ? t.newSale : t.newPurchase} action={() => setComposer(value => value + 1)}
         icon={<Plus color={color.onPrimary} size={20} />} />
-      <Heading size={21}>{t.recentBills}</Heading>
+      <Segmented label={t.recentBills} value={list} change={setList}
+        options={[{ value: 'bills', label: t.recentBills }, { value: 'returns', label: t.returns }]} />
+      {list === 'returns' ? <>
+        {returns.isError ? <Card>
+          <ErrorText>{t[errorMessage(returns.error)]}</ErrorText>
+          <Button quiet label={t.retry} action={() => void returns.refetch()} />
+        </Card> : null}
+        {returns.isSuccess && !returned.length ? <Card><Body>{t.noReturns}</Body></Card> : null}
+        {returned.length ? <Card style={{ paddingVertical: 6, gap: 0 }}>
+          {returned.map((entry, index) => <View key={entry.id}>
+            {index ? <Divider /> : null}
+            <Pressable accessibilityRole="button" onPress={() => setOpenReturn(entry.id)}
+              style={({ pressed }) => [layout.row, { minHeight: 60, opacity: pressed ? 0.7 : 1 }]}>
+              <View style={[layout.center, { width: 42, height: 42, borderRadius: 21, backgroundColor: color.soft }]}>
+                <Undo2 size={19} color={color.primary} />
+              </View>
+              <View style={layout.fill}>
+                <Text style={{ color: color.text, fontWeight: '700', fontSize: 15 }}>
+                  {entry.partyName ?? (sale ? t.walkIn : t.noSupplier)}
+                </Text>
+                <Text style={{ color: color.muted, fontSize: 12.5 }}>{entry.number} · {t.againstBill} {entry.sourceNumber}</Text>
+              </View>
+              <Text style={{ color: color.text, fontWeight: '800', fontSize: 15 }}>{money(entry.total)}</Text>
+            </Pressable>
+          </View>)}
+        </Card> : null}
+        {returns.hasNextPage ? <Button quiet label={t.showMore} busy={returns.isFetchingNextPage}
+          action={() => void returns.fetchNextPage()} /> : null}
+      </> : <>
       {bills.isError ? <Card>
         <ErrorText>{t[errorMessage(bills.error)]}</ErrorText>
         <Button quiet label={t.retry} action={() => void bills.refetch()} />
@@ -367,10 +402,13 @@ export function TradeScreen({ profile, kind }: { profile: Profile; kind: TradeKi
       </Card> : null}
       {bills.hasNextPage ? <Button quiet label={t.showMore} busy={bills.isFetchingNextPage}
         action={() => void bills.fetchNextPage()} /> : null}
+      </>}
     </>}
     {branch && composer ? <BillComposer key={composer} profile={profile} branch={branch} kind={kind}
       close={() => setComposer(0)} posted={bill => { setComposer(0); setOpen({ id: bill.id, initial: bill, fresh: true }); }} /> : null}
-    {branch && open ? <BillDetail profile={profile} branchId={branch.id} kind={kind} id={open.id} initial={open.initial}
+    {branch && openReturn ? <ReturnDetail profile={profile} branch={branch} id={openReturn}
+      close={() => setOpenReturn(undefined)} /> : null}
+    {branch && open ? <BillDetail profile={profile} branch={branch} kind={kind} id={open.id} initial={open.initial}
       close={() => setOpen(undefined)}
       again={open.fresh ? () => { setOpen(undefined); setComposer(value => value + 1); } : undefined} /> : null}
   </Screen>;

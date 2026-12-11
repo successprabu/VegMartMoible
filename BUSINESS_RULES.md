@@ -10,6 +10,10 @@ Customers and suppliers are kept in one list per business. Any account with a br
 
 The business date of a bill is today's date in the business's time zone, set by the server. Bills cannot be backdated. Posted bills are immutable. Returns and corrections arrive as linked documents.
 
+A return is always linked to its bill and can take back at most what is left on each line. Each returned line is valued at its share of the posted line amount (proportional, rounded to paise, with the last return of a line taking the remainder), so returns reconcile exactly to the bill. A return first comes off what is still owed on that bill; only the rest is paid back. Sale returns go back into stock at the FIFO cost they left with. Purchase returns take the purchase's own batch first, then the oldest stock, and can never take stock below zero. Spoiled returns are written off with a stock count.
+
+A stock count records the quantity actually on hand. The difference posts to the ledger: losses at FIFO cost, oldest first, and gains at the branch's average cost (or the last purchase cost when nothing is on hand). Only owners and managers can count stock or set a branch's own prices and minimum stock. A product is low on stock when its quantity is at or below the branch minimum.
+
 A sale cannot take more than the branch holds. Staff see quantities and selling figures but not stock cost, value or profit.
 
 Record purchase-linked transport and loading charges as operating expenses. Exclude those charges from FIFO inventory cost and deduct them once in operating profit.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added sale and purchase returns linked to the original bill. Each returned line is reversed at its posted amount and FIFO cost, comes off what is still owed on the bill first, and the rest is paid back. Returns cannot exceed what is left on a line, and a purchase return cannot take stock below zero.
+- Added stock counts (physical verification): the counted quantity replaces the system quantity and the difference posts at FIFO cost.
+- Added branch-specific retail and wholesale prices and a minimum stock per branch, with low-stock alerts on Home and a Low stock filter on the Stock tab.
+- Bills and returns can be shared as PDFs through the phone's share list, including WhatsApp. New migration: ReturnsAdjustmentsBranchPrices.
 - Added customers and suppliers, purchase and sale bills with split payments and credit, FIFO stock costing, a stock ledger and today's branch totals. The Sales, Purchase and Stock tabs now work, and products can carry retail and wholesale prices.
 - Pinned Microsoft.Bcl.Cryptography 10.0.16 to clear advisory GHSA-jhxf-6qff-p2jg, which failed the API build.
 

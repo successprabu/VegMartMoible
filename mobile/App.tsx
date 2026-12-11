@@ -7,6 +7,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SystemUI from 'expo-system-ui';
 import { StatusBar } from 'expo-status-bar';
+import BellRing from 'lucide-react-native/icons/bell-ring';
 import Boxes from 'lucide-react-native/icons/boxes';
 import Building2 from 'lucide-react-native/icons/building-2';
 import Ellipsis from 'lucide-react-native/icons/ellipsis';
@@ -27,7 +28,7 @@ import { TradeScreen } from './src/Billing';
 import { Branches, BranchSelector, useBranches, useWorkingBranch } from './src/Branches';
 import { Catalog } from './src/Catalog';
 import { Parties } from './src/Parties';
-import { StockScreen } from './src/Stock';
+import { StockFilter, StockScreen } from './src/Stock';
 import { money, useToday } from './src/trade';
 import { errorMessage, Profile, queryClient, restoreSession, signOut, useSession } from './src/api';
 import { font, loadPreferences, usePreferences, useUi } from './src/preferences';
@@ -56,10 +57,25 @@ function TodayCard({ profile }: { profile: Profile }) {
 }
 import type { Message } from './src/localization';
 
-type Tabs = { Home: undefined; Sales: undefined; Purchase: undefined; Stock: undefined; More: undefined };
+type Tabs = {
+  Home: undefined; Sales: undefined; Purchase: undefined; Stock: { filter?: StockFilter; at?: number } | undefined;
+  More: undefined;
+};
 const Tab = createBottomTabNavigator<Tabs>();
 const roleName = { Owner: 'owner', Manager: 'manager', Staff: 'staff' } as const;
 const tabIcons = { Home: House, Sales: ReceiptText, Purchase: ShoppingBasket, Stock: Boxes, More: Ellipsis };
+
+/** Shown on Home when products in the working branch are at or below their minimum stock. */
+function LowStockCard({ profile, open }: { profile: Profile; open: () => void }) {
+  const { t, color } = useUi();
+  const branch = useWorkingBranch(profile);
+  const count = useToday(profile, branch?.id).data?.lowStock ?? 0;
+  if (!count) return null;
+  return <Card style={{ paddingVertical: 6, borderColor: color.error }}>
+    <Row label={`${count} ${count === 1 ? t.lowStockOne : t.lowStockAlert}`} value={t.checkStock}
+      icon={<BellRing color={color.error} size={20} />} action={open} />
+  </Card>;
+}
 
 function Home({ profile }: { profile: Profile }) {
   const { t, color } = useUi();
@@ -80,6 +96,7 @@ function Home({ profile }: { profile: Profile }) {
       <BranchSelector profile={profile} onBanner />
     </Hero>
     <TodayCard profile={profile} />
+    <LowStockCard profile={profile} open={() => navigation.navigate('Stock', { filter: 'low', at: Date.now() })} />
     <Heading size={21}>{t.quickActions}</Heading>
     <View style={[layout.row, { alignItems: 'flex-start', gap: 8 }]}>
       <QuickAction label={t.sales} icon={ReceiptText} action={() => navigation.navigate('Sales')} />

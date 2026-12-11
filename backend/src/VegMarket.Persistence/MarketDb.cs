@@ -22,6 +22,10 @@ public sealed class MarketDb(DbContextOptions<MarketDb> options) : DbContext(opt
     public DbSet<StockBalance> StockBalances => Set<StockBalance>();
     public DbSet<StockLayer> StockLayers => Set<StockLayer>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    public DbSet<TradeReturn> Returns => Set<TradeReturn>();
+    public DbSet<TradeReturnLine> ReturnLines => Set<TradeReturnLine>();
+    public DbSet<StockAdjustment> StockAdjustments => Set<StockAdjustment>();
+    public DbSet<BranchProduct> BranchProducts => Set<BranchProduct>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -96,6 +100,104 @@ public sealed class MarketDb(DbContextOptions<MarketDb> options) : DbContext(opt
         });
 
         OnTradeCreating(model);
+        OnReturnsAndStockCreating(model);
+    }
+
+    private static void OnReturnsAndStockCreating(ModelBuilder model)
+    {
+        var returns = model.Entity<TradeReturn>();
+        returns.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16);
+        returns.HasAlternateKey(x => new { x.OrganizationId, x.Id });
+        returns.HasIndex(x => new { x.OrganizationId, x.ClientRequestId }).IsUnique();
+        returns.HasIndex(x => new { x.OrganizationId, x.BranchId, x.Kind, x.Number }).IsUnique();
+        returns.HasIndex(x => new { x.OrganizationId, x.BranchId, x.BusinessDate });
+        returns.HasIndex(x => new { x.OrganizationId, x.SaleId });
+        returns.HasIndex(x => new { x.OrganizationId, x.PurchaseId });
+        returns.HasIndex(x => new { x.OrganizationId, x.PartyId });
+        Money(returns.Property(x => x.Total));
+        Money(returns.Property(x => x.Refunded));
+        Money(returns.Property(x => x.Credit));
+        Money(returns.Property(x => x.Cost));
+        returns.Property(x => x.Note).HasMaxLength(300);
+        returns.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_Returns_Amounts",
+                "\"Total\" >= 0 AND \"Refunded\" >= 0 AND \"Credit\" >= 0 AND \"Cost\" >= 0 AND \"Total\" = \"Refunded\" + \"Credit\"");
+            t.HasCheckConstraint("CK_Returns_Source",
+                "(\"Kind\" = 'SaleReturn' AND \"SaleId\" IS NOT NULL AND \"PurchaseId\" IS NULL) OR " +
+                "(\"Kind\" = 'PurchaseReturn' AND \"PurchaseId\" IS NOT NULL AND \"SaleId\" IS NULL)");
+        });
+        returns.HasOne<Branch>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.BranchId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        returns.HasOne<Sale>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.SaleId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        returns.HasOne<Purchase>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.PurchaseId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        returns.HasOne<Party>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.PartyId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        returns.HasOne<User>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.CreatedBy })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        returns.HasMany(x => x.Lines).WithOne().HasForeignKey(x => new { x.OrganizationId, x.ReturnId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        returns.HasMany(x => x.Payments).WithOne().HasForeignKey(x => x.ReturnId).OnDelete(DeleteBehavior.Restrict);
+
+        var returnLines = model.Entity<TradeReturnLine>();
+        returnLines.HasIndex(x => new { x.OrganizationId, x.ReturnId, x.LineNumber }).IsUnique();
+        returnLines.HasIndex(x => new { x.OrganizationId, x.SourceLineId });
+        Quantity(returnLines.Property(x => x.Quantity));
+        Rate(returnLines.Property(x => x.Rate));
+        Money(returnLines.Property(x => x.Amount));
+        Money(returnLines.Property(x => x.Cost));
+        returnLines.ToTable(t => t.HasCheckConstraint("CK_ReturnLines_Amounts",
+            "\"Quantity\" > 0 AND \"Rate\" >= 0 AND \"Amount\" >= 0 AND \"Cost\" >= 0"));
+        returnLines.HasOne<Product>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.ProductId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+
+        var returnPayments = model.Entity<TradeReturnPayment>();
+        returnPayments.HasKey(x => new { x.ReturnId, x.Mode });
+        returnPayments.Property(x => x.Mode).HasConversion<string>().HasMaxLength(16);
+        Money(returnPayments.Property(x => x.Amount));
+        returnPayments.ToTable("ReturnPayments", t => t.HasCheckConstraint("CK_ReturnPayments_Amount", "\"Amount\" > 0"));
+
+        var adjustments = model.Entity<StockAdjustment>();
+        adjustments.Property(x => x.Reason).HasConversion<string>().HasMaxLength(16);
+        adjustments.HasAlternateKey(x => new { x.OrganizationId, x.Id });
+        adjustments.HasIndex(x => new { x.OrganizationId, x.ClientRequestId }).IsUnique();
+        adjustments.HasIndex(x => new { x.OrganizationId, x.BranchId, x.Number }).IsUnique();
+        Money(adjustments.Property(x => x.Value), 16);
+        adjustments.Property(x => x.Note).HasMaxLength(300);
+        adjustments.HasOne<Branch>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.BranchId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        adjustments.HasOne<User>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.CreatedBy })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        adjustments.HasMany(x => x.Lines).WithOne().HasForeignKey(x => new { x.OrganizationId, x.AdjustmentId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+
+        var adjustmentLines = model.Entity<StockAdjustmentLine>();
+        adjustmentLines.HasIndex(x => new { x.OrganizationId, x.AdjustmentId, x.LineNumber }).IsUnique();
+        Quantity(adjustmentLines.Property(x => x.SystemQuantity), 14);
+        Quantity(adjustmentLines.Property(x => x.CountedQuantity));
+        Quantity(adjustmentLines.Property(x => x.Difference), 14);
+        Money(adjustmentLines.Property(x => x.Value), 16);
+        adjustmentLines.ToTable("StockAdjustmentLines", t => t.HasCheckConstraint("CK_StockAdjustmentLines_Counted",
+            "\"CountedQuantity\" >= 0 AND \"Difference\" = \"CountedQuantity\" - \"SystemQuantity\""));
+        adjustmentLines.HasOne<Product>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.ProductId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+
+        var branchProducts = model.Entity<BranchProduct>();
+        branchProducts.HasKey(x => new { x.OrganizationId, x.BranchId, x.ProductId });
+        branchProducts.Property(x => x.RetailPrice).HasPrecision(12, 2);
+        branchProducts.Property(x => x.WholesalePrice).HasPrecision(12, 2);
+        branchProducts.Property(x => x.MinimumStock).HasPrecision(12, 3);
+        branchProducts.ToTable(t => t.HasCheckConstraint("CK_BranchProducts_Values",
+            "(\"RetailPrice\" IS NULL OR \"RetailPrice\" >= 0) AND (\"WholesalePrice\" IS NULL OR \"WholesalePrice\" >= 0) " +
+            "AND (\"MinimumStock\" IS NULL OR \"MinimumStock\" > 0)"));
+        branchProducts.HasOne<Branch>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.BranchId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        branchProducts.HasOne<Product>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.ProductId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        branchProducts.HasOne<User>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.UpdatedBy })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
     }
 
     private static void OnTradeCreating(ModelBuilder model)

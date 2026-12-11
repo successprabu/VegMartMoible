@@ -12,7 +12,7 @@ using Xunit;
 
 namespace VegMarket.IntegrationTests;
 
-public sealed class TradeWorkflowTests : IClassFixture<MarketFactory>, IAsyncLifetime
+public sealed partial class TradeWorkflowTests : IClassFixture<MarketFactory>, IAsyncLifetime
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -20,7 +20,8 @@ public sealed class TradeWorkflowTests : IClassFixture<MarketFactory>, IAsyncLif
         {
             new JsonStringEnumConverter<AccountRole>(), new JsonStringEnumConverter<SellingUnit>(),
             new JsonStringEnumConverter<PartyKind>(), new JsonStringEnumConverter<PaymentMode>(),
-            new JsonStringEnumConverter<MovementKind>()
+            new JsonStringEnumConverter<MovementKind>(), new JsonStringEnumConverter<DocumentKind>(),
+            new JsonStringEnumConverter<AdjustmentReason>()
         }
     };
     private readonly MarketFactory factory;

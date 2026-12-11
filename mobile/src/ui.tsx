@@ -315,3 +315,30 @@ export function Sheet({ title, onClose, children, scroll = true }: PropsWithChil
     </SafeAreaView>
   </Modal>;
 }
+
+/** A label and an amount on one line; strong for totals. */
+export function Amount({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  const { color } = useUi();
+  return <View style={layout.between}>
+    <Text style={{ color: strong ? color.text : color.muted, fontSize: strong ? 17 : 15, fontWeight: strong ? '800' : '600' }}>
+      {label}
+    </Text>
+    <Text style={{ color: color.text, fontSize: strong ? 20 : 15, fontWeight: strong ? '800' : '600' }}>{value}</Text>
+  </View>;
+}
+
+export function SmallField({ label, value, change, suffix, error }: {
+  label: string; value: string; change: (text: string) => void; suffix?: string; error?: boolean;
+}) {
+  const { color } = useUi();
+  return <View style={{ flex: 1, gap: 5 }}>
+    <Text style={{ color: color.muted, fontSize: 12.5, fontWeight: '700' }}>{label}</Text>
+    <View style={[layout.row, { gap: 6, minHeight: 48, paddingHorizontal: 12, borderRadius: radius.field, borderWidth: 1,
+      backgroundColor: color.soft, borderColor: error ? color.error : color.border }]}>
+      <TextInput accessibilityLabel={label} value={value} onChangeText={change} keyboardType="decimal-pad"
+        selectTextOnFocus style={{ flex: 1, minWidth: 0, color: color.text, fontSize: 17, fontWeight: '700',
+          paddingVertical: 8 }} />
+      {suffix ? <Text style={{ color: color.muted, fontSize: 13 }}>{suffix}</Text> : null}
+    </View>
+  </View>;
+}
