@@ -29,6 +29,17 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      # The API applies pending EF Core migrations when it starts, before it serves requests, so a deploy
+      # never runs new code against an old schema. Setting this only when it is missing avoids an extra restart.
+      - name: Apply database migrations on startup
+        run: |
+          group=$(az webapp list --query "[?name=='vegmartapi'].resourceGroup | [0]" --output tsv)
+          current=$(az webapp config appsettings list --name vegmartapi --resource-group "$group" \
+            --query "[?name=='Database__MigrateOnStartup'].value | [0]" --output tsv)
+          if [ "$current" != "true" ]; then
+            az webapp config appsettings set --name vegmartapi --resource-group "$group" \
+              --settings Database__MigrateOnStartup=true --output none
+          fi
       - uses: azure/webapps-deploy@v3
         id: deploy
         with:
