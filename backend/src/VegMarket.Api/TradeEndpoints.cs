@@ -7,7 +7,7 @@ using VegMarket.Persistence;
 namespace VegMarket.Api;
 
 /// <summary>Customers, suppliers, purchase and sale posting, stock on hand and the stock ledger.</summary>
-internal static class TradeEndpoints
+internal static partial class TradeEndpoints
 {
     private const int PageSize = 30;
 
@@ -28,6 +28,7 @@ internal static class TradeEndpoints
         branch.MapGet("/stock", ListStock).WithTags("Stock");
         branch.MapGet("/stock/{productId:guid}/movements", ListMovements).WithTags("Stock");
         branch.MapGet("/today", Today).WithTags("Stock");
+        MapReturnsAndStock(branch);
     }
 
     // ----- Customers and suppliers -----
@@ -51,9 +52,10 @@ internal static class TradeEndpoints
         }
         return Results.Ok(await query.OrderBy(p => p.Name).ThenBy(p => p.Id).Take(50)
             .Select(p => new PartyInfo(p.Id, p.Kind, p.Name, p.Phone, p.Address, p.Active,
-                p.Kind == PartyKind.Customer
+                (p.Kind == PartyKind.Customer
                     ? db.Sales.Where(s => s.OrganizationId == p.OrganizationId && s.CustomerId == p.Id).Sum(s => s.Balance)
-                    : db.Purchases.Where(s => s.OrganizationId == p.OrganizationId && s.SupplierId == p.Id).Sum(s => s.Balance)))
+                    : db.Purchases.Where(s => s.OrganizationId == p.OrganizationId && s.SupplierId == p.Id).Sum(s => s.Balance))
+                - db.Returns.Where(r => r.OrganizationId == p.OrganizationId && r.PartyId == p.Id).Sum(r => r.Credit)))
             .ToListAsync(ct));
     }
 
@@ -123,12 +125,7 @@ internal static class TradeEndpoints
         var now = clock.GetUtcNow();
         var date = await BusinessDate(db, actor, now, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO "StockBalances" ("OrganizationId", "BranchId", "ProductId", "Quantity", "Value")
-            SELECT {actor.OrganizationId}, {branchId}, id, 0, 0 FROM unnest({productIds}) WITH ORDINALITY AS p(id, n)
-            ORDER BY n ON CONFLICT DO NOTHING
-            """, ct);
-        var balances = await LockBalances(db, actor, branchId, productIds, ct);
+        var balances = await EnsureAndLockBalances(db, actor, branchId, productIds, ct);
         var number = await NextNumber(db, actor, branchId, DocumentKind.Purchase, ct);
 
         var purchase = new Purchase
@@ -315,7 +312,7 @@ internal static class TradeEndpoints
 
     // ----- Stock -----
 
-    private static async Task<IResult> ListStock(Guid branchId, string? search, string? after, bool? inStock,
+    private static async Task<IResult> ListStock(Guid branchId, string? search, string? after, bool? inStock, bool? low,
         HttpContext http, MarketDb db, CancellationToken ct)
     {
         var actor = Actor.From(http);
@@ -329,8 +326,18 @@ internal static class TradeEndpoints
             join b in db.StockBalances.AsNoTracking().Where(b => b.OrganizationId == actor.OrganizationId && b.BranchId == branchId)
                 on p.Id equals b.ProductId into joined
             from b in joined.DefaultIfEmpty()
-            select new { Product = p, Quantity = b == null ? 0m : b.Quantity, Value = b == null ? 0m : b.Value };
+            join o in db.BranchProducts.AsNoTracking().Where(o => o.OrganizationId == actor.OrganizationId && o.BranchId == branchId)
+                on p.Id equals o.ProductId into overrides
+            from o in overrides.DefaultIfEmpty()
+            select new
+            {
+                Product = p, Quantity = b == null ? 0m : b.Quantity, Value = b == null ? 0m : b.Value,
+                Retail = o == null ? null : o.RetailPrice, Wholesale = o == null ? null : o.WholesalePrice,
+                Minimum = o == null ? null : o.MinimumStock
+            };
         query = inStock == true ? query.Where(x => x.Quantity > 0) : query.Where(x => x.Product.Active || x.Quantity > 0);
+        if (low == true)
+            query = query.Where(x => x.Product.Active && x.Minimum != null && x.Quantity <= x.Minimum);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var pattern = Like(search);
@@ -341,7 +348,8 @@ internal static class TradeEndpoints
             query = query.Where(x => x.Product.Code.CompareTo(after) > 0);
         var items = await query.OrderBy(x => x.Product.Code).Take(PageSize + 1)
             .Select(x => new StockItem(x.Product.Id, x.Product.Code, x.Product.Name, x.Product.Unit, x.Quantity,
-                SeesCost(actor) ? x.Value : null, x.Product.RetailPrice, x.Product.WholesalePrice))
+                SeesCost(actor) ? x.Value : null, x.Retail ?? x.Product.RetailPrice, x.Wholesale ?? x.Product.WholesalePrice,
+                x.Retail, x.Wholesale, x.Minimum, x.Minimum != null && x.Quantity <= x.Minimum))
             .ToListAsync(ct);
         var more = items.Count > PageSize;
         if (more)
@@ -361,8 +369,7 @@ internal static class TradeEndpoints
             query = query.Where(m => m.Id < cursor);
         const int size = 50;
         var rows = await query.OrderByDescending(m => m.Id).Take(size + 1).ToListAsync(ct);
-        var items = rows.Take(size).Select(m => new MovementInfo(m.Id, m.Kind,
-            Display(m.Kind == MovementKind.Sale ? DocumentKind.Sale : DocumentKind.Purchase, m.DocumentNumber),
+        var items = rows.Take(size).Select(m => new MovementInfo(m.Id, m.Kind, Display(DocumentOf(m.Kind), m.DocumentNumber),
             m.Quantity, SeesCost(actor) ? m.Value : null, m.QuantityAfter, m.BusinessDate, m.CreatedAt)).ToList();
         return Results.Ok(new MovementPage(items, rows.Count > size ? rows[size - 1].Id : null));
     }
@@ -386,20 +393,46 @@ internal static class TradeEndpoints
             .Select(g => new { Count = g.Count(), Total = g.Sum(p => p.Total), Transport = g.Sum(p => p.TransportCharges),
                 Credit = g.Sum(p => p.Balance) })
             .SingleOrDefaultAsync(ct);
+        var returns = await db.Returns.AsNoTracking()
+            .Where(r => r.OrganizationId == actor.OrganizationId && r.BranchId == branchId && r.BusinessDate == date)
+            .GroupBy(r => r.Kind)
+            .Select(g => new { Kind = g.Key, Total = g.Sum(r => r.Total), Cost = g.Sum(r => r.Cost) })
+            .ToListAsync(ct);
+        var saleReturns = returns.SingleOrDefault(r => r.Kind == DocumentKind.SaleReturn);
+        var purchaseReturns = returns.SingleOrDefault(r => r.Kind == DocumentKind.PurchaseReturn);
         var stockValue = await db.StockBalances.AsNoTracking()
             .Where(b => b.OrganizationId == actor.OrganizationId && b.BranchId == branchId).SumAsync(b => b.Value, ct);
+        var lowStock = await LowStockCount(db, actor, branchId, ct);
         var cost = SeesCost(actor);
-        return Results.Ok(new DaySummary(date, sales?.Count ?? 0, sales?.Total ?? 0, cost ? sales?.Cost ?? 0 : null,
-            cost ? (sales?.Total ?? 0) - (sales?.Cost ?? 0) : null, sales?.Credit ?? 0, purchases?.Count ?? 0,
-            purchases?.Total ?? 0, purchases?.Transport ?? 0, purchases?.Credit ?? 0, cost ? stockValue : null));
+        var netCost = (sales?.Cost ?? 0) - (saleReturns?.Cost ?? 0);
+        var netSales = (sales?.Total ?? 0) - (saleReturns?.Total ?? 0);
+        return Results.Ok(new DaySummary(date, sales?.Count ?? 0, sales?.Total ?? 0, cost ? netCost : null,
+            cost ? netSales - netCost : null, sales?.Credit ?? 0, purchases?.Count ?? 0,
+            purchases?.Total ?? 0, purchases?.Transport ?? 0, purchases?.Credit ?? 0, cost ? stockValue : null,
+            saleReturns?.Total ?? 0, purchaseReturns?.Total ?? 0, lowStock));
     }
 
     // ----- Shared posting helpers -----
 
     private static decimal TradeTotal(TradeLineInput[] lines) => lines.Sum(l => Money.Line(l.Quantity, l.Rate, l.Discount));
 
-    private static string Display(DocumentKind kind, int number) =>
-        $"{(kind == DocumentKind.Sale ? "S" : "P")}-{number:D5}";
+    private static string Display(DocumentKind kind, int number) => kind switch
+    {
+        DocumentKind.Sale => $"S-{number:D5}",
+        DocumentKind.Purchase => $"P-{number:D5}",
+        DocumentKind.SaleReturn => $"SR-{number:D5}",
+        DocumentKind.PurchaseReturn => $"PR-{number:D5}",
+        _ => $"A-{number:D5}"
+    };
+
+    private static DocumentKind DocumentOf(MovementKind kind) => kind switch
+    {
+        MovementKind.Sale => DocumentKind.Sale,
+        MovementKind.Purchase => DocumentKind.Purchase,
+        MovementKind.SaleReturn => DocumentKind.SaleReturn,
+        MovementKind.PurchaseReturn => DocumentKind.PurchaseReturn,
+        _ => DocumentKind.Adjustment
+    };
 
     private static StockMovement Movement(Actor actor, Guid branchId, Guid documentId, int number, MovementKind kind,
         Guid productId, decimal quantity, decimal value, decimal after, DateOnly date, DateTimeOffset now) => new()
@@ -408,6 +441,18 @@ internal static class TradeEndpoints
         DocumentId = documentId, DocumentNumber = number, Quantity = quantity, Value = value, QuantityAfter = after,
         BusinessDate = date, CreatedBy = actor.Id, CreatedAt = now
     };
+
+    /// <summary>Creates any missing balance rows for these products, then locks them in product order.</summary>
+    private static async Task<Dictionary<Guid, StockBalance>> EnsureAndLockBalances(MarketDb db, Actor actor,
+        Guid branchId, Guid[] productIds, CancellationToken ct)
+    {
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO "StockBalances" ("OrganizationId", "BranchId", "ProductId", "Quantity", "Value")
+            SELECT {actor.OrganizationId}, {branchId}, id, 0, 0 FROM unnest({productIds}) WITH ORDINALITY AS p(id, n)
+            ORDER BY n ON CONFLICT DO NOTHING
+            """, ct);
+        return await LockBalances(db, actor, branchId, productIds, ct);
+    }
 
     /// <summary>Locks the branch's balance rows for these products, in product order to avoid deadlocks.</summary>
     private static async Task<Dictionary<Guid, StockBalance>> LockBalances(MarketDb db, Actor actor, Guid branchId,
@@ -462,8 +507,8 @@ internal static class TradeEndpoints
         }
     }
 
-    private static async Task<IResult> AfterRace<T>(DbSet<T> documents, MarketDb db, Actor actor, Guid branchId,
-        Guid requestId, Func<MarketDb, Actor, Guid, CancellationToken, Task<TradeDocument?>> load, CancellationToken ct)
+    private static async Task<IResult> AfterRace<T, TDocument>(DbSet<T> documents, MarketDb db, Actor actor, Guid branchId,
+        Guid requestId, Func<MarketDb, Actor, Guid, CancellationToken, Task<TDocument?>> load, CancellationToken ct)
         where T : class
     {
         await db.Database.RollbackTransactionAsync(ct);
@@ -483,12 +528,17 @@ internal static class TradeEndpoints
             return null;
         var (products, party, creator) = await Names(db, actor, purchase.Lines.Select(l => l.ProductId),
             purchase.SupplierId, purchase.CreatedBy, ct);
+        var returns = await ReturnsOf(db, actor, null, purchase.Id, Display(DocumentKind.Purchase, purchase.Number), party, ct);
         return new TradeDocument(purchase.Id, Display(DocumentKind.Purchase, purchase.Number), purchase.BranchId,
             purchase.SupplierId, party, purchase.BusinessDate, purchase.Total, purchase.Paid, purchase.Balance,
             purchase.TransportCharges, null, purchase.Note, creator, purchase.CreatedAt,
             purchase.Lines.OrderBy(l => l.LineNumber).Select(l => new TradeLineInfo(l.ProductId, products[l.ProductId].Code,
-                products[l.ProductId].Name, products[l.ProductId].Unit, l.Quantity, l.Rate, l.Discount, l.Amount, null)).ToList(),
-            purchase.Payments.OrderBy(p => p.Mode).Select(p => new PaymentInfo(p.Mode, p.Amount)).ToList());
+                products[l.ProductId].Name, products[l.ProductId].Unit, l.Quantity, l.Rate, l.Discount, l.Amount, null,
+                l.LineNumber, returns.Returned.GetValueOrDefault(l.Id))).ToList(),
+            purchase.Payments.OrderBy(p => p.Mode).Select(p => new PaymentInfo(p.Mode, p.Amount)).ToList())
+        {
+            Outstanding = purchase.Balance - returns.Summaries.Sum(r => r.Credit), Returns = returns.Summaries
+        };
     }
 
     private static async Task<TradeDocument?> SaleDocument(MarketDb db, Actor actor, Guid id, CancellationToken ct)
@@ -499,13 +549,17 @@ internal static class TradeEndpoints
             return null;
         var (products, party, creator) = await Names(db, actor, sale.Lines.Select(l => l.ProductId), sale.CustomerId,
             sale.CreatedBy, ct);
+        var returns = await ReturnsOf(db, actor, sale.Id, null, Display(DocumentKind.Sale, sale.Number), party, ct);
         return new TradeDocument(sale.Id, Display(DocumentKind.Sale, sale.Number), sale.BranchId, sale.CustomerId, party,
             sale.BusinessDate, sale.Total, sale.Paid, sale.Balance, null, SeesCost(actor) ? sale.CostOfGoods : null,
             sale.Note, creator, sale.CreatedAt,
             sale.Lines.OrderBy(l => l.LineNumber).Select(l => new TradeLineInfo(l.ProductId, products[l.ProductId].Code,
                 products[l.ProductId].Name, products[l.ProductId].Unit, l.Quantity, l.Rate, l.Discount, l.Amount,
-                SeesCost(actor) ? l.Cost : null)).ToList(),
-            sale.Payments.OrderBy(p => p.Mode).Select(p => new PaymentInfo(p.Mode, p.Amount)).ToList());
+                SeesCost(actor) ? l.Cost : null, l.LineNumber, returns.Returned.GetValueOrDefault(l.Id))).ToList(),
+            sale.Payments.OrderBy(p => p.Mode).Select(p => new PaymentInfo(p.Mode, p.Amount)).ToList())
+        {
+            Outstanding = sale.Balance - returns.Summaries.Sum(r => r.Credit), Returns = returns.Summaries
+        };
     }
 
     private static async Task<(Dictionary<Guid, Product> Products, string? Party, string Creator)> Names(MarketDb db,

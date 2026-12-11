@@ -43,4 +43,44 @@ public sealed class TradeRulesTests
         Assert.False(validator.Validate(sale with { Lines = [] }).IsValid);
         Assert.False(validator.Validate(sale with { ClientRequestId = Guid.Empty }).IsValid);
     }
+
+    [Fact]
+    public void ReturnSharesAddUpToTheLine()
+    {
+        // ₹10.00 for 3 kg returned a kilogram at a time: 3.33 + 3.33 + 3.34.
+        decimal returnedQuantity = 0, returned = 0;
+        var shares = new List<decimal>();
+        foreach (var quantity in new[] { 1m, 1m, 1m })
+        {
+            var share = ReturnMath.Share(10m, 3m, returnedQuantity, returned, quantity);
+            shares.Add(share);
+            returnedQuantity += quantity;
+            returned += share;
+        }
+        Assert.Equal([3.33m, 3.33m, 3.34m], shares);
+        // A share never takes more than is left, even when rounding up.
+        Assert.Equal(0m, ReturnMath.Share(0.01m, 1m, 0.5m, 0.01m, 0.25m));
+    }
+
+    [Fact]
+    public void ReturnsAndCountsAreValidated()
+    {
+        var returns = new PostReturnValidator();
+        var input = new PostReturn(Guid.NewGuid(), [new(1, 2m)], []);
+        Assert.True(returns.Validate(input).IsValid);
+        Assert.False(returns.Validate(input with { Lines = [new(1, 1m), new(1, 1m)] }).IsValid);
+        Assert.False(returns.Validate(input with { Lines = [new(1, 0.0005m)] }).IsValid);
+        Assert.False(returns.Validate(input with { Payments = [new(PaymentMode.Cash, 1m), new(PaymentMode.Cash, 2m)] }).IsValid);
+
+        var counts = new PostAdjustmentValidator();
+        var count = new PostAdjustment(Guid.NewGuid(), AdjustmentReason.Count, [new(Guid.NewGuid(), 0m)]);
+        Assert.True(counts.Validate(count).IsValid);
+        Assert.False(counts.Validate(count with { Reason = AdjustmentReason.Other }).IsValid);
+        Assert.True(counts.Validate(count with { Reason = AdjustmentReason.Other, Note = "Found in cold room" }).IsValid);
+
+        var settings = new SaveBranchProductValidator();
+        Assert.True(settings.Validate(new SaveBranchProduct(null, null, null)).IsValid);
+        Assert.False(settings.Validate(new SaveBranchProduct(1.005m, null, null)).IsValid);
+        Assert.False(settings.Validate(new SaveBranchProduct(null, null, 0m)).IsValid);
+    }
 }

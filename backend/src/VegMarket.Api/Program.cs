@@ -47,6 +47,9 @@ builder.Services.AddScoped<CreatePartyValidator>();
 builder.Services.AddScoped<SavePartyValidator>();
 builder.Services.AddScoped<PostPurchaseValidator>();
 builder.Services.AddScoped<PostSaleValidator>();
+builder.Services.AddScoped<PostReturnValidator>();
+builder.Services.AddScoped<PostAdjustmentValidator>();
+builder.Services.AddScoped<SaveBranchProductValidator>();
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<AccountRole>(allowIntegerValues: false));
@@ -54,6 +57,8 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<PartyKind>(allowIntegerValues: false));
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<PaymentMode>(allowIntegerValues: false));
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<MovementKind>(allowIntegerValues: false));
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<DocumentKind>(allowIntegerValues: false));
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<AdjustmentReason>(allowIntegerValues: false));
 });
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<DatabaseConflictHandler>();

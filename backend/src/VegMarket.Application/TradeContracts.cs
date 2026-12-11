@@ -23,29 +23,45 @@ public sealed record PostPurchase(Guid ClientRequestId, Guid? SupplierId, TradeL
 public sealed record PostSale(Guid ClientRequestId, Guid? CustomerId, TradeLineInput[] Lines,
     PaymentInput[] Payments, string? Note = null);
 
+/// <summary>Returned is the quantity of this line already taken back by returns.</summary>
 public sealed record TradeLineInfo(Guid ProductId, string ProductCode, string ProductName, SellingUnit Unit,
-    decimal Quantity, decimal Rate, decimal Discount, decimal Amount, decimal? Cost);
+    decimal Quantity, decimal Rate, decimal Discount, decimal Amount, decimal? Cost, int LineNumber = 0,
+    decimal Returned = 0);
 public sealed record PaymentInfo(PaymentMode Mode, decimal Amount);
 public sealed record TradeDocument(Guid Id, string Number, Guid BranchId, Guid? PartyId, string? PartyName,
     DateOnly BusinessDate, decimal Total, decimal Paid, decimal Balance, decimal? TransportCharges,
     decimal? CostOfGoods, string? Note, string CreatedBy, DateTimeOffset CreatedAt,
-    IReadOnlyList<TradeLineInfo> Lines, IReadOnlyList<PaymentInfo> Payments);
+    IReadOnlyList<TradeLineInfo> Lines, IReadOnlyList<PaymentInfo> Payments)
+{
+    /// <summary>The unpaid balance less what returns have already taken off it.</summary>
+    public decimal Outstanding { get; init; } = Balance;
+    public IReadOnlyList<ReturnSummary> Returns { get; init; } = [];
+}
 public sealed record TradeSummary(Guid Id, string Number, string? PartyName, decimal Total, decimal Balance,
     int Items, DateTimeOffset CreatedAt);
 public sealed record TradePage(IReadOnlyList<TradeSummary> Items, int? NextBefore);
 
 /// <summary>Cost figures (value, cost of goods, gross profit) are null for staff accounts.</summary>
+/// <summary>
+/// RetailPrice and WholesalePrice are the prices this branch bills at: the branch's own price when it has one,
+/// otherwise the catalog price. BranchRetailPrice and BranchWholesalePrice are the branch's own prices only.
+/// Low is true when a minimum stock is set and the quantity on hand is at or below it.
+/// </summary>
 public sealed record StockItem(Guid ProductId, string Code, string Name, SellingUnit Unit, decimal Quantity,
-    decimal? Value, decimal? RetailPrice, decimal? WholesalePrice);
+    decimal? Value, decimal? RetailPrice, decimal? WholesalePrice, decimal? BranchRetailPrice = null,
+    decimal? BranchWholesalePrice = null, decimal? MinimumStock = null, bool Low = false);
 public sealed record StockPage(IReadOnlyList<StockItem> Items, string? NextAfter);
 public sealed record MovementInfo(long Id, MovementKind Kind, string DocumentNumber, decimal Quantity, decimal? Value,
     decimal QuantityAfter, DateOnly BusinessDate, DateTimeOffset CreatedAt);
 public sealed record MovementPage(IReadOnlyList<MovementInfo> Items, long? NextBefore);
 
 /// <summary>Today's totals for a branch in the organization's time zone.</summary>
+/// <summary>Sales and Purchases are billed totals; returns are listed separately. Cost of goods and gross profit
+/// are net of sale returns.</summary>
 public sealed record DaySummary(DateOnly BusinessDate, int SalesCount, decimal Sales, decimal? CostOfGoods,
     decimal? GrossProfit, decimal CreditSales, int PurchaseCount, decimal Purchases, decimal TransportCharges,
-    decimal CreditPurchases, decimal? StockValue);
+    decimal CreditPurchases, decimal? StockValue, decimal SalesReturns = 0, decimal PurchaseReturns = 0,
+    int LowStock = 0);
 
 public static class TradeLimits
 {
