@@ -118,7 +118,9 @@ internal static partial class TradeEndpoints
         var refunded = input.Payments.Sum(p => p.Amount);
         if (refunded > total)
             return Invalid("payments", "The amount paid back cannot exceed the return total.");
-        var owed = billBalance - earlierCredit;
+        var settled = await db.SettlementAllocations.Where(a => a.OrganizationId == actor.OrganizationId
+            && (sale ? a.SaleId == sourceId : a.PurchaseId == sourceId)).SumAsync(a => a.Amount, ct);
+        var owed = billBalance - earlierCredit - settled;
         if (total - refunded > owed)
             return Invalid("payments", owed > 0
                 ? $"Only {owed:0.00} is still owed on this bill. Pay back at least {total - owed:0.00}."

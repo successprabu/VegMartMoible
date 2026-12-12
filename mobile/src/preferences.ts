@@ -41,7 +41,7 @@ const light = {
   primary: '#2C4E3A', onPrimary: '#F3F8EF', soft: 'rgba(44,78,58,0.09)', accent: '#7E9F6C',
   banner: '#22402E', bannerGlow: '#4F7A5C', onBanner: '#F3F8EF', bannerMuted: '#BDD1B7',
   glass: 'rgba(255,255,255,0.10)', glassBorder: 'rgba(255,255,255,0.16)', sage: '#B7D0A3', onSage: '#16291D',
-  tabBar: 'rgba(255,255,255,0.94)', shadow: '#1F3A2A', error: '#A3302A',
+  tabBar: 'rgba(255,255,255,0.94)', shadow: '#1F3A2A', error: '#A3302A', warning: '#9A5B0B',
 };
 
 const dark: typeof light = {
@@ -50,7 +50,7 @@ const dark: typeof light = {
   primary: '#B7D0A3', onPrimary: '#13251A', soft: 'rgba(183,208,163,0.13)', accent: '#B7D0A3',
   banner: '#1A3124', bannerGlow: '#3D6A4B', onBanner: '#F3F8EF', bannerMuted: '#B4C8AF',
   glass: 'rgba(255,255,255,0.08)', glassBorder: 'rgba(255,255,255,0.14)', sage: '#B7D0A3', onSage: '#13251A',
-  tabBar: 'rgba(20,35,27,0.96)', shadow: '#000000', error: '#FFA9A1',
+  tabBar: 'rgba(20,35,27,0.96)', shadow: '#000000', error: '#FFA9A1', warning: '#F5C26B',
 };
 
 export type Palette = typeof light;

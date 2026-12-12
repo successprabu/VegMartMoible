@@ -4,7 +4,7 @@ public enum PartyKind { Customer, Supplier }
 
 public enum PaymentMode { Cash, Upi, Card, Bank }
 
-public enum DocumentKind { Purchase, Sale, SaleReturn, PurchaseReturn, Adjustment }
+public enum DocumentKind { Purchase, Sale, SaleReturn, PurchaseReturn, Adjustment, Collection, SupplierPayment }
 
 public enum MovementKind { Purchase, Sale, SaleReturn, PurchaseReturn, Adjustment }
 

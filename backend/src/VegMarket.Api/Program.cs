@@ -50,6 +50,7 @@ builder.Services.AddScoped<PostSaleValidator>();
 builder.Services.AddScoped<PostReturnValidator>();
 builder.Services.AddScoped<PostAdjustmentValidator>();
 builder.Services.AddScoped<SaveBranchProductValidator>();
+builder.Services.AddScoped<PostSettlementValidator>();
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<AccountRole>(allowIntegerValues: false));

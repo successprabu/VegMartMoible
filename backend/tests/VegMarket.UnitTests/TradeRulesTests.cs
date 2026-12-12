@@ -14,6 +14,15 @@ public sealed class TradeRulesTests
         Assert.Equal(expected, Money.Line(quantity, rate, discount));
 
     [Fact]
+    public void SettlementsFillTheBillsInOrderAndNeverOverpay()
+    {
+        Guid a = Guid.NewGuid(), b = Guid.NewGuid(), c = Guid.NewGuid();
+        var shares = SettlementMath.Allocate(350m, [(a, 300m), (b, 0m), (c, 200m)]);
+        Assert.Equal([(a, 300m), (c, 50m)], shares);
+        Assert.Throws<InvalidOperationException>(() => SettlementMath.Allocate(600m, [(a, 300m), (c, 200m)]));
+    }
+
+    [Fact]
     public void LayerReleasesExactlyItsReceivedValue()
     {
         var layer = new StockLayer

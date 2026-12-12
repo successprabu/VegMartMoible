@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
+import HandCoins from 'lucide-react-native/icons/hand-coins';
 import Plus from 'lucide-react-native/icons/plus';
 import ReceiptText from 'lucide-react-native/icons/receipt-text';
 import ShoppingBasket from 'lucide-react-native/icons/shopping-basket';
@@ -13,9 +14,10 @@ import { BranchSelector, useWorkingBranch } from './Branches';
 import { usePreferences, useUi } from './preferences';
 import { Parties } from './Parties';
 import { ReturnComposer, ReturnDetail, ShareButton } from './Returns';
+import { SettlementComposer, SettlementDetail } from './PartyAccount';
 import {
   afterPosting, asNumber, fromUnits, linePaise, money, Party, PaymentMode, quantity, ReturnDocument, ReturnPage,
-  StockItem, StockPage, toUnits, TradeDocument, TradeKind, TradePage, tradeKey, unitShort, useToday,
+  SettlementDocument, StockItem, StockPage, toUnits, TradeDocument, TradeKind, TradePage, tradeKey, unitShort, useToday,
 } from './trade';
 import {
   Amount, Body, Button, Card, Divider, ErrorText, Eyebrow, Field, Heading, Hero, IconButton, Row, Screen, Segmented,
@@ -225,6 +227,8 @@ export function BillDetail({ profile, branch, kind, id, initial, close, again }:
   const language = usePreferences(state => state.language);
   const [returning, setReturning] = useState(0);
   const [openReturn, setOpenReturn] = useState<{ id: string; initial?: ReturnDocument }>();
+  const [settling, setSettling] = useState(false);
+  const [receipt, setReceipt] = useState<SettlementDocument>();
   const query = useQuery({
     queryKey: [...tradeKey(profile, branch.id), kind, id],
     queryFn: ({ signal }) => api<TradeDocument>(`/branches/${branch.id}/${kind === 'sale' ? 'sales' : 'purchases'}/${id}`,
@@ -268,8 +272,13 @@ export function BillDetail({ profile, branch, kind, id, initial, close, again }:
         <Eyebrow>{t.returns}</Eyebrow>
         {bill.returns.map(entry => <Row key={entry.id} label={entry.number} value={money(entry.total)}
           icon={<Undo2 color={color.primary} size={19} />} action={() => setOpenReturn({ id: entry.id })} />)}
-        {bill.balance > 0 ? <Amount label={t.stillOwed} value={money(bill.outstanding)} /> : null}
       </Card> : null}
+      {bill.balance > 0 && (bill.returns.length || bill.settledLater) ? <Card>
+        {bill.settledLater ? <Amount label={kind === 'sale' ? t.collectedLater : t.paidLater} value={money(bill.settledLater)} /> : null}
+        <Amount label={t.stillOwed} value={money(bill.outstanding)} strong />
+      </Card> : null}
+      {bill.outstanding > 0 && bill.partyId ? <Button label={kind === 'sale' ? t.receivePayment : t.paySupplier}
+        action={() => setSettling(true)} icon={<HandCoins color={color.onPrimary} size={20} />} /> : null}
       <ShareButton profile={profile} branch={branch} item={{ type: 'bill', kind, document: bill }} />
       {returnable ? <Button quiet label={t.returnItems} action={() => setReturning(value => value + 1)}
         icon={<Undo2 color={color.primary} size={19} />} /> : null}
@@ -281,6 +290,12 @@ export function BillDetail({ profile, branch, kind, id, initial, close, again }:
       posted={document => { setReturning(0); setOpenReturn({ id: document.id, initial: document }); }} /> : null}
     {openReturn ? <ReturnDetail profile={profile} branch={branch} id={openReturn.id} initial={openReturn.initial}
       close={() => setOpenReturn(undefined)} /> : null}
+    {bill?.partyId && settling ? <SettlementComposer profile={profile} branch={branch}
+      party={{ id: bill.partyId, name: bill.partyName ?? '', kind: kind === 'sale' ? 'Customer' : 'Supplier' }}
+      billId={bill.id} owed={bill.outstanding} close={() => setSettling(false)}
+      posted={document => { setSettling(false); setReceipt(document); }} /> : null}
+    {receipt ? <SettlementDetail profile={profile} branch={branch} document={receipt}
+      close={() => setReceipt(undefined)} /> : null}
   </Sheet>;
 }
 
@@ -395,7 +410,7 @@ export function TradeScreen({ profile, kind }: { profile: Profile; kind: TradeKi
             </View>
             <View style={{ alignItems: 'flex-end' }}>
               <Text style={{ color: color.text, fontWeight: '800', fontSize: 15 }}>{money(bill.total)}</Text>
-              {bill.balance > 0 ? <Text style={{ color: color.error, fontSize: 12 }}>{t.credit} {money(bill.balance)}</Text> : null}
+              {bill.balance > 0 ? <Text style={{ color: color.warning, fontSize: 12 }}>{t.credit} {money(bill.balance)}</Text> : null}
             </View>
           </Pressable>
         </View>)}

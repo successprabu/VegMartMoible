@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added payments against credit: receive money from customers and pay suppliers from their account or straight from a bill. Each payment clears the oldest bills first, cannot exceed what is owed, and gives a receipt to share as a PDF. Customer and supplier accounts now show a statement with a running balance that can be shared on WhatsApp. New migration: PartySettlements.
+- Credit amounts on bill lists are shown in amber instead of error red.
 - Database migrations now apply automatically: the deploy workflow keeps `Database__MigrateOnStartup=true` on the Azure app, so each deploy migrates before it serves requests.
 - Added sale and purchase returns linked to the original bill. Each returned line is reversed at its posted amount and FIFO cost, comes off what is still owed on the bill first, and the rest is paid back. Returns cannot exceed what is left on a line, and a purchase return cannot take stock below zero.
 - Added stock counts (physical verification): the counted quantity replaces the system quantity and the difference posts at FIFO cost.

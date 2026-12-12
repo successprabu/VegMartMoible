@@ -33,8 +33,10 @@ public sealed record TradeDocument(Guid Id, string Number, Guid BranchId, Guid? 
     decimal? CostOfGoods, string? Note, string CreatedBy, DateTimeOffset CreatedAt,
     IReadOnlyList<TradeLineInfo> Lines, IReadOnlyList<PaymentInfo> Payments)
 {
-    /// <summary>The unpaid balance less what returns have already taken off it.</summary>
+    /// <summary>The unpaid balance less what returns and later payments have already taken off it.</summary>
     public decimal Outstanding { get; init; } = Balance;
+    /// <summary>What was paid on this bill after it was posted, through collections or supplier payments.</summary>
+    public decimal SettledLater { get; init; }
     public IReadOnlyList<ReturnSummary> Returns { get; init; } = [];
 }
 public sealed record TradeSummary(Guid Id, string Number, string? PartyName, decimal Total, decimal Balance,
@@ -61,7 +63,7 @@ public sealed record MovementPage(IReadOnlyList<MovementInfo> Items, long? NextB
 public sealed record DaySummary(DateOnly BusinessDate, int SalesCount, decimal Sales, decimal? CostOfGoods,
     decimal? GrossProfit, decimal CreditSales, int PurchaseCount, decimal Purchases, decimal TransportCharges,
     decimal CreditPurchases, decimal? StockValue, decimal SalesReturns = 0, decimal PurchaseReturns = 0,
-    int LowStock = 0);
+    int LowStock = 0, decimal Collections = 0, decimal SupplierPayments = 0);
 
 public static class TradeLimits
 {
