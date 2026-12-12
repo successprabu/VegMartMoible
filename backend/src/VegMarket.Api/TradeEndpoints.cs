@@ -29,6 +29,10 @@ internal static partial class TradeEndpoints
         branch.MapGet("/stock/{productId:guid}/movements", ListMovements).WithTags("Stock");
         branch.MapGet("/today", Today).WithTags("Stock");
         MapReturnsAndStock(branch);
+        MapSettlements(api, branch);
+        MapOperations(api, branch);
+        MapTransfers(api, branch);
+        MapReports(api);
     }
 
     // ----- Customers and suppliers -----
@@ -55,7 +59,8 @@ internal static partial class TradeEndpoints
                 (p.Kind == PartyKind.Customer
                     ? db.Sales.Where(s => s.OrganizationId == p.OrganizationId && s.CustomerId == p.Id).Sum(s => s.Balance)
                     : db.Purchases.Where(s => s.OrganizationId == p.OrganizationId && s.SupplierId == p.Id).Sum(s => s.Balance))
-                - db.Returns.Where(r => r.OrganizationId == p.OrganizationId && r.PartyId == p.Id).Sum(r => r.Credit)))
+                - db.Returns.Where(r => r.OrganizationId == p.OrganizationId && r.PartyId == p.Id).Sum(r => r.Credit)
+                - db.Settlements.Where(s => s.OrganizationId == p.OrganizationId && s.PartyId == p.Id).Sum(s => s.Amount)))
             .ToListAsync(ct));
     }
 
@@ -123,7 +128,8 @@ internal static partial class TradeEndpoints
             return Invalid("partyId", "The selected supplier is unavailable.");
 
         var now = clock.GetUtcNow();
-        var date = await BusinessDate(db, actor, now, ct);
+        if (await BillDate(db, actor, branchId, now, input.BilledAt, ct) is not { } date)
+            return Invalid("billedAt", OfflineLimit);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var balances = await EnsureAndLockBalances(db, actor, branchId, productIds, ct);
         var number = await NextNumber(db, actor, branchId, DocumentKind.Purchase, ct);
@@ -217,7 +223,8 @@ internal static partial class TradeEndpoints
             return Invalid("partyId", "The selected customer is unavailable.");
 
         var now = clock.GetUtcNow();
-        var date = await BusinessDate(db, actor, now, ct);
+        if (await BillDate(db, actor, branchId, now, input.BilledAt, ct) is not { } date)
+            return Invalid("billedAt", OfflineLimit);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var balances = await LockBalances(db, actor, branchId, productIds, ct);
         var shortages = input.Lines.GroupBy(l => l.ProductId)
@@ -403,13 +410,32 @@ internal static partial class TradeEndpoints
         var stockValue = await db.StockBalances.AsNoTracking()
             .Where(b => b.OrganizationId == actor.OrganizationId && b.BranchId == branchId).SumAsync(b => b.Value, ct);
         var lowStock = await LowStockCount(db, actor, branchId, ct);
+        var settlements = await db.Settlements.AsNoTracking()
+            .Where(s => s.OrganizationId == actor.OrganizationId && s.BranchId == branchId && s.BusinessDate == date)
+            .GroupBy(s => s.Kind).Select(g => new { Kind = g.Key, Total = g.Sum(s => s.Amount) }).ToListAsync(ct);
+        var expenses = await db.Expenses.AsNoTracking()
+            .Where(e => e.OrganizationId == actor.OrganizationId && e.BranchId == branchId && e.BusinessDate == date
+                && e.VoidedAt == null).SumAsync(e => e.Amount, ct);
+        var stockLoss = -await db.StockAdjustments.AsNoTracking()
+            .Where(a => a.OrganizationId == actor.OrganizationId && a.BranchId == branchId && a.BusinessDate == date)
+            .SumAsync(a => a.Value, ct);
+        stockLoss += await db.StockTransferLines.AsNoTracking()
+            .Where(l => l.OrganizationId == actor.OrganizationId && db.StockTransfers.Any(t => t.OrganizationId == l.OrganizationId
+                && t.Id == l.TransferId && t.ToBranchId == branchId && t.ReceiptDate == date))
+            .SumAsync(l => l.Cost - l.ReceivedValue, ct);
+        var closed = await db.DailyClosings.AsNoTracking()
+            .AnyAsync(c => c.OrganizationId == actor.OrganizationId && c.BranchId == branchId && c.BusinessDate == date, ct);
         var cost = SeesCost(actor);
         var netCost = (sales?.Cost ?? 0) - (saleReturns?.Cost ?? 0);
         var netSales = (sales?.Total ?? 0) - (saleReturns?.Total ?? 0);
         return Results.Ok(new DaySummary(date, sales?.Count ?? 0, sales?.Total ?? 0, cost ? netCost : null,
             cost ? netSales - netCost : null, sales?.Credit ?? 0, purchases?.Count ?? 0,
             purchases?.Total ?? 0, purchases?.Transport ?? 0, purchases?.Credit ?? 0, cost ? stockValue : null,
-            saleReturns?.Total ?? 0, purchaseReturns?.Total ?? 0, lowStock));
+            saleReturns?.Total ?? 0, purchaseReturns?.Total ?? 0, lowStock,
+            settlements.SingleOrDefault(s => s.Kind == PartyKind.Customer)?.Total ?? 0,
+            settlements.SingleOrDefault(s => s.Kind == PartyKind.Supplier)?.Total ?? 0, expenses,
+            cost ? stockLoss : null,
+            cost ? netSales - netCost - expenses - (purchases?.Transport ?? 0) - stockLoss : null, closed));
     }
 
     // ----- Shared posting helpers -----
@@ -422,6 +448,10 @@ internal static partial class TradeEndpoints
         DocumentKind.Purchase => $"P-{number:D5}",
         DocumentKind.SaleReturn => $"SR-{number:D5}",
         DocumentKind.PurchaseReturn => $"PR-{number:D5}",
+        DocumentKind.Collection => $"RC-{number:D5}",
+        DocumentKind.SupplierPayment => $"PY-{number:D5}",
+        DocumentKind.Expense => $"E-{number:D5}",
+        DocumentKind.Transfer => $"T-{number:D5}",
         _ => $"A-{number:D5}"
     };
 
@@ -431,6 +461,7 @@ internal static partial class TradeEndpoints
         MovementKind.Purchase => DocumentKind.Purchase,
         MovementKind.SaleReturn => DocumentKind.SaleReturn,
         MovementKind.PurchaseReturn => DocumentKind.PurchaseReturn,
+        MovementKind.TransferOut or MovementKind.TransferIn => DocumentKind.Transfer,
         _ => DocumentKind.Adjustment
     };
 
@@ -529,6 +560,8 @@ internal static partial class TradeEndpoints
         var (products, party, creator) = await Names(db, actor, purchase.Lines.Select(l => l.ProductId),
             purchase.SupplierId, purchase.CreatedBy, ct);
         var returns = await ReturnsOf(db, actor, null, purchase.Id, Display(DocumentKind.Purchase, purchase.Number), party, ct);
+        var settled = await db.SettlementAllocations.AsNoTracking()
+            .Where(a => a.OrganizationId == actor.OrganizationId && a.PurchaseId == purchase.Id).SumAsync(a => a.Amount, ct);
         return new TradeDocument(purchase.Id, Display(DocumentKind.Purchase, purchase.Number), purchase.BranchId,
             purchase.SupplierId, party, purchase.BusinessDate, purchase.Total, purchase.Paid, purchase.Balance,
             purchase.TransportCharges, null, purchase.Note, creator, purchase.CreatedAt,
@@ -538,7 +571,8 @@ internal static partial class TradeEndpoints
                 returns.Returned.GetValueOrDefault(l.Id).Amount)).ToList(),
             purchase.Payments.OrderBy(p => p.Mode).Select(p => new PaymentInfo(p.Mode, p.Amount)).ToList())
         {
-            Outstanding = purchase.Balance - returns.Summaries.Sum(r => r.Credit), Returns = returns.Summaries
+            Outstanding = purchase.Balance - returns.Summaries.Sum(r => r.Credit) - settled, Returns = returns.Summaries,
+            SettledLater = settled
         };
     }
 
@@ -551,6 +585,8 @@ internal static partial class TradeEndpoints
         var (products, party, creator) = await Names(db, actor, sale.Lines.Select(l => l.ProductId), sale.CustomerId,
             sale.CreatedBy, ct);
         var returns = await ReturnsOf(db, actor, sale.Id, null, Display(DocumentKind.Sale, sale.Number), party, ct);
+        var settled = await db.SettlementAllocations.AsNoTracking()
+            .Where(a => a.OrganizationId == actor.OrganizationId && a.SaleId == sale.Id).SumAsync(a => a.Amount, ct);
         return new TradeDocument(sale.Id, Display(DocumentKind.Sale, sale.Number), sale.BranchId, sale.CustomerId, party,
             sale.BusinessDate, sale.Total, sale.Paid, sale.Balance, null, SeesCost(actor) ? sale.CostOfGoods : null,
             sale.Note, creator, sale.CreatedAt,
@@ -560,7 +596,8 @@ internal static partial class TradeEndpoints
                 returns.Returned.GetValueOrDefault(l.Id).Amount)).ToList(),
             sale.Payments.OrderBy(p => p.Mode).Select(p => new PaymentInfo(p.Mode, p.Amount)).ToList())
         {
-            Outstanding = sale.Balance - returns.Summaries.Sum(r => r.Credit), Returns = returns.Summaries
+            Outstanding = sale.Balance - returns.Summaries.Sum(r => r.Credit) - settled, Returns = returns.Summaries,
+            SettledLater = settled
         };
     }
 
@@ -608,6 +645,29 @@ internal static partial class TradeEndpoints
             .Select(o => o.TimeZone).SingleAsync(ct);
         var zone = TimeZoneInfo.TryFindSystemTimeZoneById(zoneId, out var found) ? found : TimeZoneInfo.Utc;
         return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
+    }
+
+    private const string OfflineLimit = "Bills made offline must sync within 7 days.";
+
+    /// <summary>
+    /// The business day a bill belongs to. A bill made offline keeps the day it was made, up to 7 days back, unless
+    /// that day's cash is already closed: then it joins today, because the closing has already counted the drawer.
+    /// Null when the offline time is too old or in the future.
+    /// </summary>
+    private static async Task<DateOnly?> BillDate(MarketDb db, Actor actor, Guid branchId, DateTimeOffset now,
+        DateTimeOffset? billedAt, CancellationToken ct)
+    {
+        var today = await BusinessDate(db, actor, now, ct);
+        if (billedAt is not { } at)
+            return today;
+        if (at > now.AddMinutes(10) || at < now.AddDays(-7))
+            return null;
+        var date = await BusinessDate(db, actor, at, ct);
+        if (date >= today)
+            return today;
+        var closed = await db.DailyClosings.AnyAsync(c => c.OrganizationId == actor.OrganizationId
+            && c.BranchId == branchId && c.BusinessDate == date, ct);
+        return closed ? today : date;
     }
 
     private static IResult Invalid(string field, string message) =>

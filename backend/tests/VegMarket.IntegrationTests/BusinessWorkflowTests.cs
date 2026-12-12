@@ -211,6 +211,9 @@ public sealed class BusinessWorkflowTests : IClassFixture<MarketFactory>
 
 public sealed class MarketFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
+    /// <summary>One sign-in per test class keeps the suite under the login rate limit.</summary>
+    public string? OwnerToken { get; set; }
+
     private readonly string? originalConnection = Environment.GetEnvironmentVariable("ConnectionStrings__Market");
     private readonly string? originalSigningKey = Environment.GetEnvironmentVariable("Auth__SigningKey");
 

@@ -1,6 +1,7 @@
 namespace VegMarket.Domain;
 
-public enum AdjustmentReason { Count, Damaged, Other }
+/// <summary>Count is physical verification. Damaged, Spoiled and WeightLoss are wastage: stock written off at FIFO cost.</summary>
+public enum AdjustmentReason { Count, Damaged, Other, Spoiled, WeightLoss }
 
 /// <summary>
 /// A sale return (goods back from a customer) or purchase return (goods back to a supplier), always linked to

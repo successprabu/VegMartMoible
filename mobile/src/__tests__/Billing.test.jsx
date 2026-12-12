@@ -53,6 +53,9 @@ test('a cashier bills a decimal quantity paid in cash with one tap per step', as
   await fireEvent.press(await screen.findByRole('button', { name: 'New sale' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Add item' }));
   await fireEvent.press(await screen.findByText('Tomato'));
+  // A quantity chip fills the field in one tap, for the amounts a vegetable sale uses most.
+  await fireEvent.press(screen.getByText('2 kg'));
+  expect(screen.getByDisplayValue('2')).toBeTruthy();
   await fireEvent.changeText(screen.getByLabelText('Quantity'), '1.5');
   await fireEvent.press(screen.getByRole('button', { name: 'Save bill · ₹60.00' }));
   await waitFor(() => expect(api).toHaveBeenCalledWith('/branches/b1/sales', expect.objectContaining({ method: 'POST' })));

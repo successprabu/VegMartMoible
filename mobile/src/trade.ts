@@ -23,21 +23,35 @@ export type ReturnDocument = { id: string; number: string; kind: ReturnKind; bra
   sourceNumber: string; partyId: string | null; partyName: string | null; businessDate: string; total: number;
   refunded: number; credit: number; cost: number | null; note: string | null; createdBy: string; createdAt: string;
   lines: TradeLine[]; payments: { mode: PaymentMode; amount: number }[] };
-export type AdjustmentReason = 'Count' | 'Damaged' | 'Other';
+export type AdjustmentReason = 'Count' | 'Damaged' | 'Other' | 'Spoiled' | 'WeightLoss';
 export type TradeDocument = { id: string; number: string; branchId: string; partyId: string | null;
   partyName: string | null; businessDate: string; total: number; paid: number; balance: number;
   transportCharges: number | null; costOfGoods: number | null; note: string | null; createdBy: string;
   createdAt: string; lines: TradeLine[]; payments: { mode: PaymentMode; amount: number }[]; outstanding: number;
-  returns: ReturnSummary[] };
+  returns: ReturnSummary[]; settledLater: number };
+export type SettlementDocument = { id: string; number: string; kind: PartyKind; branchId: string; partyId: string;
+  partyName: string; businessDate: string; amount: number; balanceAfter: number; note: string | null;
+  createdBy: string; createdAt: string; payments: { mode: PaymentMode; amount: number }[];
+  allocations: { billId: string; billNumber: string; amount: number }[] };
+export type SettlementSummary = { id: string; number: string; kind: PartyKind; partyId: string; partyName: string;
+  amount: number; createdAt: string };
+export type SettlementPage = { items: SettlementSummary[]; nextBefore: number | null };
+export type EntryKind = 'Sale' | 'Purchase' | 'SaleReturn' | 'PurchaseReturn' | 'Collection' | 'SupplierPayment';
+export type StatementEntry = { kind: EntryKind; id: string; branchId: string; number: string; businessDate: string;
+  createdAt: string; total: number; change: number; balanceAfter: number };
+export type PartyStatement = { party: Party; openingBalance: number; entries: StatementEntry[] };
 export type TradeSummary = { id: string; number: string; partyName: string | null; total: number; balance: number;
   items: number; createdAt: string };
 export type TradePage = { items: TradeSummary[]; nextBefore: number | null };
-export type MovementKind = 'Purchase' | 'Sale' | 'SaleReturn' | 'PurchaseReturn' | 'Adjustment';
+export type MovementKind = 'Purchase' | 'Sale' | 'SaleReturn' | 'PurchaseReturn' | 'Adjustment' | 'TransferOut'
+  | 'TransferIn';
 export type Movement = { id: number; kind: MovementKind; documentNumber: string; quantity: number; value: number;
   quantityAfter: number; businessDate: string; createdAt: string };
 export type DaySummary = { businessDate: string; salesCount: number; sales: number; costOfGoods: number;
   grossProfit: number; creditSales: number; purchaseCount: number; purchases: number; transportCharges: number;
-  creditPurchases: number; stockValue: number; salesReturns: number; purchaseReturns: number; lowStock: number };
+  creditPurchases: number; stockValue: number; salesReturns: number; purchaseReturns: number; lowStock: number;
+  collections: number; supplierPayments: number; expenses: number; wastage: number | null; netProfit: number | null;
+  closed: boolean };
 
 export const unitShort = { Kilogram: 'kg', Gram: 'g', Piece: 'pc', Bag: 'bag', Box: 'box', Bunch: 'bunch' } as const;
 

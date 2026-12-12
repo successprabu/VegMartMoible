@@ -26,10 +26,10 @@ All routes below use `/api/v1`. Authenticated requests carry a Bearer access tok
 | GET /parties?kind=Customer&search= | List up to 50 customers or suppliers by name, with the outstanding credit balance |
 | POST /parties | Add a customer or supplier (any account with a branch) |
 | PUT /parties/{id} | Update name, phone, address and active status as an owner or manager |
-| POST /branches/{branchId}/purchases | Post a purchase: adds stock as FIFO layers, records payments, credit and transport charges |
+| POST /branches/{branchId}/purchases | Post a purchase: adds stock as FIFO layers, records payments, credit and transport charges. Optional `billedAt` (see sales) |
 | GET /branches/{branchId}/purchases?before= | Page through purchases, 30 at a time, newest first |
 | GET /branches/{branchId}/purchases/{id} | Purchase bill with lines and payments |
-| POST /branches/{branchId}/sales | Post a sale: checks stock, takes FIFO cost, records split payments and credit |
+| POST /branches/{branchId}/sales | Post a sale: checks stock, takes FIFO cost, records split payments and credit. Bills made offline send `billedAt`, the device time they were made: the bill lands on that business day (up to 7 days back; today if that day is closed). Older or future times return 400 |
 | GET /branches/{branchId}/sales?before= | Page through sales, 30 at a time, newest first |
 | GET /branches/{branchId}/sales/{id} | Sale bill with lines, payments and (owners and managers) cost |
 | GET /branches/{branchId}/stock?search=&after=&inStock=&low= | Quantity and FIFO value on hand per product, 30 per page, with the branch's prices, minimum stock and a `low` flag |
@@ -41,6 +41,26 @@ All routes below use `/api/v1`. Authenticated requests carry a Bearer access tok
 | GET /branches/{branchId}/returns/{id} | Return with lines, refunds and the amount taken off the bill's credit |
 | POST /branches/{branchId}/stock-adjustments | Owners and managers post counted quantities; the API posts the difference. Reason `Count`, `Damaged` or `Other` (needs a note) |
 | PUT /branches/{branchId}/products/{productId}/settings | Owners and managers set the branch's own retail and wholesale price and minimum stock. Nulls fall back to the catalog and switch the alert off |
+| POST /branches/{branchId}/settlements | Receive money from a customer or pay a supplier: `clientRequestId`, `partyId`, `payments`, optional `billId` (settled first) and `note`. Spread over the party's open bills, oldest first |
+| GET /branches/{branchId}/settlements?kind=Customer&before= | Page through collections (`Customer`) or supplier payments (`Supplier`), 30 at a time, newest first |
+| GET /branches/{branchId}/settlements/{id} | Receipt with payments, the bills it cleared and the party balance now |
+| GET /parties/{id}/statement | Account statement: the party with its balance, the opening balance and the latest 100 bills, returns and payments with the running balance, newest first |
+| GET /expense-categories | Common expense categories, then the business's own, most used first |
+| POST /branches/{branchId}/expenses | Record an expense: `clientRequestId`, `category` (free text up to 60), `amount`, `mode`, `note` |
+| GET /branches/{branchId}/expenses?before= | Page through expenses, 30 at a time, newest first |
+| POST /branches/{branchId}/expenses/{id}/void | Owners and managers cancel a mistaken expense; it stays listed as cancelled and leaves the totals |
+| POST /branches/{branchId}/wastage | Owners and managers write off stock: `clientRequestId`, `reason` (`Spoiled`, `Damaged`, `WeightLoss`, `Other` with a note), `lines` of `productId` and `quantity`. Taken at FIFO cost; more than on hand returns 409 with `shortages` |
+| GET /branches/{branchId}/adjustments?before= | Page through wastage and stock counts with their products and quantities. Values are null for staff |
+| GET /branches/{branchId}/closing | Today's cash figures: opening cash, cash in and out by kind, expected cash, and the closing if the day is closed (`changed` when cash moved after it) |
+| POST /branches/{branchId}/closing | Close today with `countedCash`, `takenOut` and `note`. Once per branch and day (409 after that) |
+| GET /transfers/branches | Every branch of the business by id, code and name, for choosing the other side of a transfer |
+| POST /transfers | Ask for or send stock: `clientRequestId`, `fromBranchId`, `toBranchId`, `lines` of `productId` and `quantity`, `note`, `dispatchNow` (owners and managers of the source send at once) |
+| GET /transfers/{id} | Transfer with lines (asked, sent, received, short) and, for owners and managers, cost and transit loss |
+| POST /transfers/{id}/dispatch | Owners and managers of the source send `lines` of `lineNumber` and `quantity` at FIFO cost. Not enough stock returns 409 with `shortages` |
+| POST /transfers/{id}/receive | The destination confirms what arrived per line (no more than was sent) and an optional `note` |
+| POST /transfers/{id}/cancel | Cancel a request that has not been sent. Staff can cancel only their own |
+| GET /branches/{branchId}/transfers?open=true&before= | Transfers into and out of a branch, newest first; `open` keeps those still to be sent or received |
+| GET /reports/summary?from=&to=&branchId= | Totals for a period of up to 366 business days: sales, returns, gross and net profit, expenses, wastage, purchases, collections and supplier payments, sales by day, per-branch comparison, top ten products, receivable, payable and stock value. Without `branchId` it covers every branch the caller can see (owners: all). Staff get null for cost and profit figures |
 
 Authorization is checked against current API state. Out-of-scope branch writes return 404. Invalid input returns a validation problem. Duplicate identifiers return 409. The API exposes unauthenticated `/health/live` and `/health/ready` endpoints.
 
@@ -49,3 +69,9 @@ Trade routes accept a branch the account is assigned to (owners: any branch of t
 Assigned managers and staff can read active catalog entries. Owners can read inactive products as well. Product pages contain up to 30 entries and a `nextAfter` cursor. Use the returned cursor with the same filters to load the next page.
 
 Returns take `clientRequestId`, `lines` and `payments` (what is paid back now). The return total is each line's share of its posted amount, proportional and rounded to paise, with the return that takes the last of a line taking whatever is left. Whatever is not paid back comes off what is still owed on the bill (`outstanding` on the bill) and cannot exceed it, so a fully paid bill needs the whole return paid back. Asking for more than is left on a line returns 409 with a `lines` list of `lineNumber` and `returnable`; a purchase return that would take stock below zero returns 409 with `shortages`. Bills now carry `outstanding`, `returns` and, per line, `lineNumber`, `returned` and `returnedAmount`. Return numbers run per branch as `SR-00001` and `PR-00001`, stock counts as `A-00001`.
+
+Collections and supplier payments cannot exceed what the party owes across all branches (400 otherwise), so a balance never goes below zero. Naming a `billId` that owes nothing returns 400. Retries with the same `clientRequestId` return the settlement already posted. Bills now carry `settledLater` (paid through collections or supplier payments) and `outstanding` is net of returns and those payments; a return on a bill can only take credit off what is still outstanding. `/today` adds `collections` and `supplierPayments`. Numbers run per branch as `RC-00001` (received) and `PY-00001` (paid).
+
+`/today` adds `expenses` (not cancelled, without purchase transport), `wastage` (value lost to wastage and stock counts, at cost), `netProfit` (gross profit less expenses, transport and wastage) and `closed`. Staff get null for wastage and net profit. Expense numbers run per branch as `E-00001`; wastage shares the stock count numbers (`A-00001`).
+
+Transfer steps lock the transfer row, so repeating a step that already happened returns the transfer as it is, and a step that no longer fits its status (receiving a request that was not sent, cancelling one that was sent) returns 409. Transfer numbers run per source branch as `T-00001`. Stock ledgers show `TransferOut` and `TransferIn` movements. `/today` wastage includes transit shortages received at the branch that day.

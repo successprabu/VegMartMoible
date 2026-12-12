@@ -122,10 +122,15 @@ export function Card({ children, style }: PropsWithChildren<{ style?: StyleProp<
   }, style]}>{children}</View>;
 }
 
-/** Deep green feature card with a soft glow, used for welcome and summary panels in both themes. */
-export function Hero({ children, art = true }: PropsWithChildren<{ art?: boolean }>) {
+/**
+ * Deep green feature card with a soft glow, used for welcome and summary panels in both themes.
+ * `compact` trims the padding for a working screen (Sales, Purchase, Stock) where a list sits right below,
+ * so the real work stays above the fold on small phones; Home keeps the full-size hero.
+ */
+export function Hero({ children, art = true, compact = false }: PropsWithChildren<{ art?: boolean; compact?: boolean }>) {
   const { color } = useUi();
-  return <View style={[layout.hero, { backgroundColor: color.banner, borderWidth: 1, borderColor: color.glassBorder }]}>
+  return <View style={[layout.hero, { backgroundColor: color.banner, borderWidth: 1, borderColor: color.glassBorder },
+    compact ? { paddingVertical: 14, gap: 4 } : null]}>
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width="100%" height="100%">
         <Defs>
@@ -137,7 +142,7 @@ export function Hero({ children, art = true }: PropsWithChildren<{ art?: boolean
         <Rect width="100%" height="100%" fill="url(#heroGlow)" />
       </Svg>
     </View>
-    {art ? <View pointerEvents="none" style={{ position: 'absolute', right: -14, bottom: -18 }}>
+    {art && !compact ? <View pointerEvents="none" style={{ position: 'absolute', right: -14, bottom: -18 }}>
       <LeafArt size={150} />
     </View> : null}
     {children}
@@ -327,8 +332,8 @@ export function Amount({ label, value, strong }: { label: string; value: string;
   </View>;
 }
 
-export function SmallField({ label, value, change, suffix, error }: {
-  label: string; value: string; change: (text: string) => void; suffix?: string; error?: boolean;
+export function SmallField({ label, value, change, suffix, error, placeholder }: {
+  label: string; value: string; change: (text: string) => void; suffix?: string; error?: boolean; placeholder?: string;
 }) {
   const { color } = useUi();
   return <View style={{ flex: 1, gap: 5 }}>
@@ -336,7 +341,8 @@ export function SmallField({ label, value, change, suffix, error }: {
     <View style={[layout.row, { gap: 6, minHeight: 48, paddingHorizontal: 12, borderRadius: radius.field, borderWidth: 1,
       backgroundColor: color.soft, borderColor: error ? color.error : color.border }]}>
       <TextInput accessibilityLabel={label} value={value} onChangeText={change} keyboardType="decimal-pad"
-        selectTextOnFocus style={{ flex: 1, minWidth: 0, color: color.text, fontSize: 17, fontWeight: '700',
+        selectTextOnFocus placeholder={placeholder} placeholderTextColor={color.muted}
+        style={{ flex: 1, minWidth: 0, color: color.text, fontSize: 17, fontWeight: '700',
           paddingVertical: 8 }} />
       {suffix ? <Text style={{ color: color.muted, fontSize: 13 }}>{suffix}</Text> : null}
     </View>

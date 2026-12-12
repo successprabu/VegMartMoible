@@ -18,10 +18,12 @@ public sealed record PaymentInput([property: JsonRequired] PaymentMode Mode, [pr
 /// ClientRequestId is generated once per bill on the device and reused on every retry, so a retried
 /// request returns the bill that was already posted instead of posting it twice.
 /// </summary>
+/// BilledAt is set only by bills made offline: the time on the device when the bill was made, so a bill that syncs
+/// later still lands on the business day it was made.
 public sealed record PostPurchase(Guid ClientRequestId, Guid? SupplierId, TradeLineInput[] Lines,
-    PaymentInput[] Payments, decimal TransportCharges = 0, string? Note = null);
+    PaymentInput[] Payments, decimal TransportCharges = 0, string? Note = null, DateTimeOffset? BilledAt = null);
 public sealed record PostSale(Guid ClientRequestId, Guid? CustomerId, TradeLineInput[] Lines,
-    PaymentInput[] Payments, string? Note = null);
+    PaymentInput[] Payments, string? Note = null, DateTimeOffset? BilledAt = null);
 
 /// <summary>Returned and ReturnedAmount are the quantity and amount of this line already taken back by returns.</summary>
 public sealed record TradeLineInfo(Guid ProductId, string ProductCode, string ProductName, SellingUnit Unit,
@@ -33,8 +35,10 @@ public sealed record TradeDocument(Guid Id, string Number, Guid BranchId, Guid? 
     decimal? CostOfGoods, string? Note, string CreatedBy, DateTimeOffset CreatedAt,
     IReadOnlyList<TradeLineInfo> Lines, IReadOnlyList<PaymentInfo> Payments)
 {
-    /// <summary>The unpaid balance less what returns have already taken off it.</summary>
+    /// <summary>The unpaid balance less what returns and later payments have already taken off it.</summary>
     public decimal Outstanding { get; init; } = Balance;
+    /// <summary>What was paid on this bill after it was posted, through collections or supplier payments.</summary>
+    public decimal SettledLater { get; init; }
     public IReadOnlyList<ReturnSummary> Returns { get; init; } = [];
 }
 public sealed record TradeSummary(Guid Id, string Number, string? PartyName, decimal Total, decimal Balance,
@@ -61,7 +65,8 @@ public sealed record MovementPage(IReadOnlyList<MovementInfo> Items, long? NextB
 public sealed record DaySummary(DateOnly BusinessDate, int SalesCount, decimal Sales, decimal? CostOfGoods,
     decimal? GrossProfit, decimal CreditSales, int PurchaseCount, decimal Purchases, decimal TransportCharges,
     decimal CreditPurchases, decimal? StockValue, decimal SalesReturns = 0, decimal PurchaseReturns = 0,
-    int LowStock = 0);
+    int LowStock = 0, decimal Collections = 0, decimal SupplierPayments = 0, decimal Expenses = 0,
+    decimal? Wastage = null, decimal? NetProfit = null, bool Closed = false);
 
 public static class TradeLimits
 {

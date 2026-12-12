@@ -9,6 +9,7 @@ import type { Message } from './localization';
 import { useUi } from './preferences';
 import { money, Party, PartyKind, partiesKey } from './trade';
 import { Body, Button, Card, ErrorText, Field, Row, Sheet, layout } from './ui';
+import { PartyAccount } from './PartyAccount';
 
 const details = z.object({
   name: z.string().trim().min(1).max(100),
@@ -87,7 +88,7 @@ export function Parties({ profile, kind, close, pick }: {
   const search = useDebounced(input);
   const query = useParties(profile, kind, search);
   const [edit, setEdit] = useState<Party | null>();
-  const canEdit = profile.role !== 'Staff';
+  const [account, setAccount] = useState<Party>();
   const customers = kind === 'Customer';
   const balanceLabel = customers ? t.receivable : t.payable;
   const rows = pick ? query.data?.filter(party => party.active) : query.data;
@@ -109,9 +110,10 @@ export function Parties({ profile, kind, close, pick }: {
         <Row label={item.name} icon={<UserRound color={color.primary} size={20} />}
           value={[item.phone, item.balance ? `${balanceLabel} ${money(item.balance)}` : null,
             item.active ? null : t.inactive].filter(Boolean).join(' · ')}
-          action={pick ? () => pick(item) : canEdit ? () => setEdit(item) : undefined} />
+          action={pick ? () => pick(item) : () => setAccount(item)} />
       </Card>} />
     {edit !== undefined ? <PartyEditor profile={profile} kind={kind} party={edit} close={() => setEdit(undefined)}
       saved={party => pick?.(party)} /> : null}
+    {account ? <PartyAccount profile={profile} party={account} close={() => setAccount(undefined)} /> : null}
   </Sheet>;
 }

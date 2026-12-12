@@ -161,6 +161,92 @@ namespace VegMarket.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("VegMarket.Domain.DailyClosing", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("BusinessDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("CashCollections")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)");
+
+                    b.Property<decimal>("CashExpenses")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)");
+
+                    b.Property<decimal>("CashPurchaseRefunds")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)");
+
+                    b.Property<decimal>("CashPurchases")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)");
+
+                    b.Property<decimal>("CashSaleRefunds")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)");
+
+                    b.Property<decimal>("CashSales")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)");
+
+                    b.Property<decimal>("CashSupplierPayments")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)");
+
+                    b.Property<DateTimeOffset>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ClosedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("CountedCash")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)");
+
+                    b.Property<decimal>("Difference")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)");
+
+                    b.Property<decimal>("ExpectedCash")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<decimal>("OpeningCash")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("TakenOut")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "ClosedBy");
+
+                    b.HasIndex("OrganizationId", "BranchId", "BusinessDate")
+                        .IsUnique();
+
+                    b.ToTable("DailyClosings", t =>
+                        {
+                            t.HasCheckConstraint("CK_DailyClosings_Cash", "\"CountedCash\" >= 0 AND \"TakenOut\" >= 0 AND \"TakenOut\" <= \"CountedCash\" AND \"Difference\" = \"CountedCash\" - \"ExpectedCash\"");
+                        });
+                });
+
             modelBuilder.Entity("VegMarket.Domain.DocumentCounter", b =>
                 {
                     b.Property<Guid>("OrganizationId")
@@ -179,6 +265,77 @@ namespace VegMarket.Api.Migrations
                     b.HasKey("OrganizationId", "BranchId", "Kind");
 
                     b.ToTable("DocumentCounters");
+                });
+
+            modelBuilder.Entity("VegMarket.Domain.Expense", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("BusinessDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<Guid>("ClientRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("VoidedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("VoidedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("OrganizationId", "Id");
+
+                    b.HasIndex("OrganizationId", "ClientRequestId")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "CreatedBy");
+
+                    b.HasIndex("OrganizationId", "BranchId", "BusinessDate");
+
+                    b.HasIndex("OrganizationId", "BranchId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("Expenses", t =>
+                        {
+                            t.HasCheckConstraint("CK_Expenses_Amount", "\"Amount\" > 0");
+                        });
                 });
 
             modelBuilder.Entity("VegMarket.Domain.Organization", b =>
@@ -690,6 +847,128 @@ namespace VegMarket.Api.Migrations
                     b.ToTable("RefreshTokens");
                 });
 
+            modelBuilder.Entity("VegMarket.Domain.Settlement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("BusinessDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("ClientRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "ClientRequestId")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "CreatedBy");
+
+                    b.HasIndex("OrganizationId", "PartyId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "BusinessDate");
+
+                    b.HasIndex("OrganizationId", "BranchId", "Kind", "Number")
+                        .IsUnique();
+
+                    b.ToTable("Settlements", t =>
+                        {
+                            t.HasCheckConstraint("CK_Settlements_Amount", "\"Amount\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("VegMarket.Domain.SettlementAllocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PurchaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SaleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SettlementId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "PurchaseId");
+
+                    b.HasIndex("OrganizationId", "SaleId");
+
+                    b.HasIndex("OrganizationId", "SettlementId");
+
+                    b.ToTable("SettlementAllocations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SettlementAllocations_Amount", "\"Amount\" > 0");
+
+                            t.HasCheckConstraint("CK_SettlementAllocations_Bill", "(\"SaleId\" IS NOT NULL AND \"PurchaseId\" IS NULL) OR (\"PurchaseId\" IS NOT NULL AND \"SaleId\" IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("VegMarket.Domain.SettlementPayment", b =>
+                {
+                    b.Property<Guid>("SettlementId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Mode")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(14, 2)
+                        .HasColumnType("numeric(14,2)");
+
+                    b.HasKey("SettlementId", "Mode");
+
+                    b.ToTable("SettlementPayments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SettlementPayments_Amount", "\"Amount\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("VegMarket.Domain.StockAdjustment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -928,6 +1207,141 @@ namespace VegMarket.Api.Migrations
                     b.HasIndex("OrganizationId", "BranchId", "ProductId", "Id");
 
                     b.ToTable("StockMovements");
+                });
+
+            modelBuilder.Entity("VegMarket.Domain.StockTransfer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CancelledBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClientRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("DispatchDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset?>("DispatchedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DispatchedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FromBranchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("ReceiptDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ReceiptNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTimeOffset?>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReceivedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RequestedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("ToBranchId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "ClientRequestId")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "RequestedBy");
+
+                    b.HasIndex("OrganizationId", "FromBranchId", "Id");
+
+                    b.HasIndex("OrganizationId", "FromBranchId", "Number")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "ToBranchId", "Id");
+
+                    b.ToTable("StockTransfers", t =>
+                        {
+                            t.HasCheckConstraint("CK_StockTransfers_Branches", "\"FromBranchId\" <> \"ToBranchId\"");
+                        });
+                });
+
+            modelBuilder.Entity("VegMarket.Domain.StockTransferLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Cost")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)");
+
+                    b.Property<decimal?>("Dispatched")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)");
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("Received")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)");
+
+                    b.Property<decimal>("ReceivedValue")
+                        .HasPrecision(16, 2)
+                        .HasColumnType("numeric(16,2)");
+
+                    b.Property<decimal>("Requested")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)");
+
+                    b.Property<Guid>("TransferId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "ProductId");
+
+                    b.HasIndex("OrganizationId", "TransferId", "LineNumber")
+                        .IsUnique();
+
+                    b.ToTable("StockTransferLines", t =>
+                        {
+                            t.HasCheckConstraint("CK_StockTransferLines_Quantities", "\"Requested\" > 0 AND (\"Dispatched\" IS NULL OR \"Dispatched\" >= 0) AND (\"Received\" IS NULL OR (\"Received\" >= 0 AND \"Received\" <= \"Dispatched\")) AND \"Cost\" >= 0 AND \"ReceivedValue\" >= 0 AND \"ReceivedValue\" <= \"Cost\"");
+                        });
                 });
 
             modelBuilder.Entity("VegMarket.Domain.TradeReturn", b =>
@@ -1208,11 +1622,45 @@ namespace VegMarket.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("VegMarket.Domain.DailyClosing", b =>
+                {
+                    b.HasOne("VegMarket.Domain.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "BranchId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VegMarket.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "ClosedBy")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("VegMarket.Domain.DocumentCounter", b =>
                 {
                     b.HasOne("VegMarket.Domain.Branch", null)
                         .WithMany()
                         .HasForeignKey("OrganizationId", "BranchId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("VegMarket.Domain.Expense", b =>
+                {
+                    b.HasOne("VegMarket.Domain.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "BranchId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VegMarket.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "CreatedBy")
                         .HasPrincipalKey("OrganizationId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -1369,6 +1817,61 @@ namespace VegMarket.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("VegMarket.Domain.Settlement", b =>
+                {
+                    b.HasOne("VegMarket.Domain.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "BranchId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VegMarket.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "CreatedBy")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VegMarket.Domain.Party", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "PartyId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("VegMarket.Domain.SettlementAllocation", b =>
+                {
+                    b.HasOne("VegMarket.Domain.Purchase", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "PurchaseId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("VegMarket.Domain.Sale", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "SaleId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("VegMarket.Domain.Settlement", null)
+                        .WithMany("Allocations")
+                        .HasForeignKey("OrganizationId", "SettlementId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("VegMarket.Domain.SettlementPayment", b =>
+                {
+                    b.HasOne("VegMarket.Domain.Settlement", null)
+                        .WithMany("Payments")
+                        .HasForeignKey("SettlementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("VegMarket.Domain.StockAdjustment", b =>
                 {
                     b.HasOne("VegMarket.Domain.Branch", null)
@@ -1461,6 +1964,47 @@ namespace VegMarket.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("VegMarket.Domain.StockTransfer", b =>
+                {
+                    b.HasOne("VegMarket.Domain.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "FromBranchId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VegMarket.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RequestedBy")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VegMarket.Domain.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "ToBranchId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("VegMarket.Domain.StockTransferLine", b =>
+                {
+                    b.HasOne("VegMarket.Domain.Product", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "ProductId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VegMarket.Domain.StockTransfer", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("OrganizationId", "TransferId")
+                        .HasPrincipalKey("OrganizationId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("VegMarket.Domain.TradeReturn", b =>
                 {
                     b.HasOne("VegMarket.Domain.Branch", null)
@@ -1545,7 +2089,19 @@ namespace VegMarket.Api.Migrations
                     b.Navigation("Payments");
                 });
 
+            modelBuilder.Entity("VegMarket.Domain.Settlement", b =>
+                {
+                    b.Navigation("Allocations");
+
+                    b.Navigation("Payments");
+                });
+
             modelBuilder.Entity("VegMarket.Domain.StockAdjustment", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("VegMarket.Domain.StockTransfer", b =>
                 {
                     b.Navigation("Lines");
                 });
