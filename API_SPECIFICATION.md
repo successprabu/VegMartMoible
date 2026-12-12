@@ -53,6 +53,13 @@ All routes below use `/api/v1`. Authenticated requests carry a Bearer access tok
 | GET /branches/{branchId}/adjustments?before= | Page through wastage and stock counts with their products and quantities. Values are null for staff |
 | GET /branches/{branchId}/closing | Today's cash figures: opening cash, cash in and out by kind, expected cash, and the closing if the day is closed (`changed` when cash moved after it) |
 | POST /branches/{branchId}/closing | Close today with `countedCash`, `takenOut` and `note`. Once per branch and day (409 after that) |
+| GET /transfers/branches | Every branch of the business by id, code and name, for choosing the other side of a transfer |
+| POST /transfers | Ask for or send stock: `clientRequestId`, `fromBranchId`, `toBranchId`, `lines` of `productId` and `quantity`, `note`, `dispatchNow` (owners and managers of the source send at once) |
+| GET /transfers/{id} | Transfer with lines (asked, sent, received, short) and, for owners and managers, cost and transit loss |
+| POST /transfers/{id}/dispatch | Owners and managers of the source send `lines` of `lineNumber` and `quantity` at FIFO cost. Not enough stock returns 409 with `shortages` |
+| POST /transfers/{id}/receive | The destination confirms what arrived per line (no more than was sent) and an optional `note` |
+| POST /transfers/{id}/cancel | Cancel a request that has not been sent. Staff can cancel only their own |
+| GET /branches/{branchId}/transfers?open=true&before= | Transfers into and out of a branch, newest first; `open` keeps those still to be sent or received |
 
 Authorization is checked against current API state. Out-of-scope branch writes return 404. Invalid input returns a validation problem. Duplicate identifiers return 409. The API exposes unauthenticated `/health/live` and `/health/ready` endpoints.
 
@@ -65,3 +72,5 @@ Returns take `clientRequestId`, `lines` and `payments` (what is paid back now). 
 Collections and supplier payments cannot exceed what the party owes across all branches (400 otherwise), so a balance never goes below zero. Naming a `billId` that owes nothing returns 400. Retries with the same `clientRequestId` return the settlement already posted. Bills now carry `settledLater` (paid through collections or supplier payments) and `outstanding` is net of returns and those payments; a return on a bill can only take credit off what is still outstanding. `/today` adds `collections` and `supplierPayments`. Numbers run per branch as `RC-00001` (received) and `PY-00001` (paid).
 
 `/today` adds `expenses` (not cancelled, without purchase transport), `wastage` (value lost to wastage and stock counts, at cost), `netProfit` (gross profit less expenses, transport and wastage) and `closed`. Staff get null for wastage and net profit. Expense numbers run per branch as `E-00001`; wastage shares the stock count numbers (`A-00001`).
+
+Transfer steps lock the transfer row, so repeating a step that already happened returns the transfer as it is, and a step that no longer fits its status (receiving a request that was not sent, cancelling one that was sent) returns 409. Transfer numbers run per source branch as `T-00001`. Stock ledgers show `TransferOut` and `TransferIn` movements. `/today` wastage includes transit shortages received at the branch that day.

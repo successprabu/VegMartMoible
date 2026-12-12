@@ -43,7 +43,8 @@ export type PartyStatement = { party: Party; openingBalance: number; entries: St
 export type TradeSummary = { id: string; number: string; partyName: string | null; total: number; balance: number;
   items: number; createdAt: string };
 export type TradePage = { items: TradeSummary[]; nextBefore: number | null };
-export type MovementKind = 'Purchase' | 'Sale' | 'SaleReturn' | 'PurchaseReturn' | 'Adjustment';
+export type MovementKind = 'Purchase' | 'Sale' | 'SaleReturn' | 'PurchaseReturn' | 'Adjustment' | 'TransferOut'
+  | 'TransferIn';
 export type Movement = { id: number; kind: MovementKind; documentNumber: string; quantity: number; value: number;
   quantityAfter: number; businessDate: string; createdAt: string };
 export type DaySummary = { businessDate: string; salesCount: number; sales: number; costOfGoods: number;

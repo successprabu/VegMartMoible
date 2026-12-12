@@ -54,6 +54,8 @@ builder.Services.AddScoped<PostSettlementValidator>();
 builder.Services.AddScoped<PostExpenseValidator>();
 builder.Services.AddScoped<PostWastageValidator>();
 builder.Services.AddScoped<PostClosingValidator>();
+builder.Services.AddScoped<PostTransferValidator>();
+builder.Services.AddScoped<TransferStepValidator>();
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter<AccountRole>(allowIntegerValues: false));

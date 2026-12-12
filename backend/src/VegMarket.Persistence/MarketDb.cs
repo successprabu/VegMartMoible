@@ -30,6 +30,8 @@ public sealed class MarketDb(DbContextOptions<MarketDb> options) : DbContext(opt
     public DbSet<SettlementAllocation> SettlementAllocations => Set<SettlementAllocation>();
     public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<DailyClosing> DailyClosings => Set<DailyClosing>();
+    public DbSet<StockTransfer> StockTransfers => Set<StockTransfer>();
+    public DbSet<StockTransferLine> StockTransferLines => Set<StockTransferLine>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -107,6 +109,43 @@ public sealed class MarketDb(DbContextOptions<MarketDb> options) : DbContext(opt
         OnReturnsAndStockCreating(model);
         OnSettlementsCreating(model);
         OnOperationsCreating(model);
+        OnTransfersCreating(model);
+    }
+
+    private static void OnTransfersCreating(ModelBuilder model)
+    {
+        var transfers = model.Entity<StockTransfer>();
+        transfers.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+        transfers.HasAlternateKey(x => new { x.OrganizationId, x.Id });
+        transfers.HasIndex(x => new { x.OrganizationId, x.ClientRequestId }).IsUnique();
+        transfers.HasIndex(x => new { x.OrganizationId, x.FromBranchId, x.Number }).IsUnique();
+        transfers.HasIndex(x => new { x.OrganizationId, x.ToBranchId, x.Id });
+        transfers.HasIndex(x => new { x.OrganizationId, x.FromBranchId, x.Id });
+        transfers.Property(x => x.Note).HasMaxLength(300);
+        transfers.Property(x => x.ReceiptNote).HasMaxLength(300);
+        transfers.ToTable(t => t.HasCheckConstraint("CK_StockTransfers_Branches", "\"FromBranchId\" <> \"ToBranchId\""));
+        transfers.HasOne<Branch>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.FromBranchId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        transfers.HasOne<Branch>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.ToBranchId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        transfers.HasOne<User>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.RequestedBy })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        transfers.HasMany(x => x.Lines).WithOne().HasForeignKey(x => new { x.OrganizationId, x.TransferId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+
+        var lines = model.Entity<StockTransferLine>();
+        lines.HasIndex(x => new { x.OrganizationId, x.TransferId, x.LineNumber }).IsUnique();
+        Quantity(lines.Property(x => x.Requested));
+        lines.Property(x => x.Dispatched).HasPrecision(12, 3);
+        lines.Property(x => x.Received).HasPrecision(12, 3);
+        Money(lines.Property(x => x.Cost), 16);
+        Money(lines.Property(x => x.ReceivedValue), 16);
+        lines.ToTable(t => t.HasCheckConstraint("CK_StockTransferLines_Quantities",
+            "\"Requested\" > 0 AND (\"Dispatched\" IS NULL OR \"Dispatched\" >= 0) " +
+            "AND (\"Received\" IS NULL OR (\"Received\" >= 0 AND \"Received\" <= \"Dispatched\")) " +
+            "AND \"Cost\" >= 0 AND \"ReceivedValue\" >= 0 AND \"ReceivedValue\" <= \"Cost\""));
+        lines.HasOne<Product>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.ProductId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
     }
 
     private static void OnOperationsCreating(ModelBuilder model)

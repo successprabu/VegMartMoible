@@ -21,8 +21,10 @@ import {
 } from './ui';
 
 export type StockFilter = 'inStock' | 'low' | 'all';
-const movementLabel: Record<MovementKind, 'sales' | 'purchase' | 'saleReturn' | 'purchaseReturn' | 'adjustment'> = {
+const movementLabel: Record<MovementKind, 'sales' | 'purchase' | 'saleReturn' | 'purchaseReturn' | 'adjustment'
+  | 'transferOut' | 'transferIn'> = {
   Sale: 'sales', Purchase: 'purchase', SaleReturn: 'saleReturn', PurchaseReturn: 'purchaseReturn', Adjustment: 'adjustment',
+  TransferOut: 'transferOut', TransferIn: 'transferIn',
 };
 const quantityText = (value: number) => String(Number(value.toFixed(3)));
 const priceText = (value: number | null | undefined) => value == null ? '' : value.toFixed(2);

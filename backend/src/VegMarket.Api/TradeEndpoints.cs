@@ -31,6 +31,7 @@ internal static partial class TradeEndpoints
         MapReturnsAndStock(branch);
         MapSettlements(api, branch);
         MapOperations(api, branch);
+        MapTransfers(api, branch);
     }
 
     // ----- Customers and suppliers -----
@@ -415,6 +416,10 @@ internal static partial class TradeEndpoints
         var stockLoss = -await db.StockAdjustments.AsNoTracking()
             .Where(a => a.OrganizationId == actor.OrganizationId && a.BranchId == branchId && a.BusinessDate == date)
             .SumAsync(a => a.Value, ct);
+        stockLoss += await db.StockTransferLines.AsNoTracking()
+            .Where(l => l.OrganizationId == actor.OrganizationId && db.StockTransfers.Any(t => t.OrganizationId == l.OrganizationId
+                && t.Id == l.TransferId && t.ToBranchId == branchId && t.ReceiptDate == date))
+            .SumAsync(l => l.Cost - l.ReceivedValue, ct);
         var closed = await db.DailyClosings.AsNoTracking()
             .AnyAsync(c => c.OrganizationId == actor.OrganizationId && c.BranchId == branchId && c.BusinessDate == date, ct);
         var cost = SeesCost(actor);
@@ -443,6 +448,7 @@ internal static partial class TradeEndpoints
         DocumentKind.Collection => $"RC-{number:D5}",
         DocumentKind.SupplierPayment => $"PY-{number:D5}",
         DocumentKind.Expense => $"E-{number:D5}",
+        DocumentKind.Transfer => $"T-{number:D5}",
         _ => $"A-{number:D5}"
     };
 
@@ -452,6 +458,7 @@ internal static partial class TradeEndpoints
         MovementKind.Purchase => DocumentKind.Purchase,
         MovementKind.SaleReturn => DocumentKind.SaleReturn,
         MovementKind.PurchaseReturn => DocumentKind.PurchaseReturn,
+        MovementKind.TransferOut or MovementKind.TransferIn => DocumentKind.Transfer,
         _ => DocumentKind.Adjustment
     };
 

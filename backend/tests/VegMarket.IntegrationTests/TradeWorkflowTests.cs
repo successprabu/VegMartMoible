@@ -21,7 +21,7 @@ public sealed partial class TradeWorkflowTests : IClassFixture<MarketFactory>, I
             new JsonStringEnumConverter<AccountRole>(), new JsonStringEnumConverter<SellingUnit>(),
             new JsonStringEnumConverter<PartyKind>(), new JsonStringEnumConverter<PaymentMode>(),
             new JsonStringEnumConverter<MovementKind>(), new JsonStringEnumConverter<DocumentKind>(),
-            new JsonStringEnumConverter<AdjustmentReason>()
+            new JsonStringEnumConverter<AdjustmentReason>(), new JsonStringEnumConverter<TransferStatus>()
         }
     };
     private readonly MarketFactory factory;
@@ -33,7 +33,13 @@ public sealed partial class TradeWorkflowTests : IClassFixture<MarketFactory>, I
     public async Task InitializeAsync()
     {
         owner = factory.Client();
-        await Login(owner, "north", "owner");
+        if (factory.OwnerToken is null)
+        {
+            await Login(owner, "north", "owner");
+            factory.OwnerToken = owner.DefaultRequestHeaders.Authorization!.Parameter;
+        }
+        else
+            owner.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", factory.OwnerToken);
         categoryId = (await Post<CategoryInfo>(owner, "/categories", new SaveCategory($"Veg {Guid.NewGuid():N}"))).Id;
     }
 

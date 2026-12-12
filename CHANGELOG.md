@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added stock transfers between branches: ask another branch for stock or send it straight away, see what is on the way, and confirm what arrived. Stock moves at its purchase cost and anything lost on the way counts as wastage. New migration: StockTransfers.
 - Added expenses (common categories or your own, cancel a mistake), wastage (spoiled, damaged or weight loss, written off at purchase cost) and the daily cash closing (expected cash from every cash movement, counted cash, shortfall or excess, cash taken out). Home now shows expenses, collections and net profit, and has quick actions for them. New migration: ExpensesWastageClosing.
 - Added payments against credit: receive money from customers and pay suppliers from their account or straight from a bill. Each payment clears the oldest bills first, cannot exceed what is owed, and gives a receipt to share as a PDF. Customer and supplier accounts now show a statement with a running balance that can be shared on WhatsApp. New migration: PartySettlements.
 - Credit amounts on bill lists are shown in amber instead of error red.
