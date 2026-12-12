@@ -22,12 +22,16 @@ import ShoppingBasket from 'lucide-react-native/icons/shopping-basket';
 import Users from 'lucide-react-native/icons/users';
 import Contact from 'lucide-react-native/icons/contact';
 import Truck from 'lucide-react-native/icons/truck';
+import Calculator from 'lucide-react-native/icons/calculator';
+import PackageX from 'lucide-react-native/icons/package-x';
+import Wallet from 'lucide-react-native/icons/wallet';
 import { Accounts } from './src/Accounts';
 import { Audit } from './src/Audit';
 import { TradeScreen } from './src/Billing';
 import { Branches, BranchSelector, useBranches, useWorkingBranch } from './src/Branches';
 import { Catalog } from './src/Catalog';
 import { Parties } from './src/Parties';
+import { DailyClosingScreen, Expenses, Wastage } from './src/Operations';
 import { StockFilter, StockScreen } from './src/Stock';
 import { money, useToday } from './src/trade';
 import { errorMessage, Profile, queryClient, restoreSession, signOut, useSession } from './src/api';
@@ -47,11 +51,16 @@ function TodayCard({ profile }: { profile: Profile }) {
     { label: t.sales, value: today.sales },
     { label: t.purchase, value: today.purchases },
     ...(today.grossProfit != null ? [{ label: t.grossProfit, value: today.grossProfit }] : []),
+    { label: t.expenses, value: today.expenses + today.transportCharges },
+    { label: t.collections, value: today.collections },
+    ...(today.netProfit != null ? [{ label: t.netProfit, value: today.netProfit }] : []),
   ];
-  return <Card style={[layout.row, { justifyContent: 'space-between' }]}>
-    {figures.map(figure => <View key={figure.label} style={{ flex: 1, gap: 4 }}>
+  return <Card style={[layout.row, { flexWrap: 'wrap', rowGap: 14 }]}>
+    {figures.map(figure => <View key={figure.label} style={{ width: '31%', gap: 4 }}>
       <Text style={{ color: color.muted, fontSize: 12.5, fontWeight: '700' }}>{figure.label}</Text>
-      <Text style={{ color: color.text, fontSize: 16, fontWeight: '800' }}>{money(figure.value)}</Text>
+      <Text style={{ color: figure.value < 0 ? color.warning : color.text, fontSize: 16, fontWeight: '800' }}>
+        {money(figure.value)}
+      </Text>
     </View>)}
   </Card>;
 }
@@ -81,8 +90,19 @@ function Home({ profile }: { profile: Profile }) {
   const { t, color } = useUi();
   const navigation = useNavigation<BottomTabNavigationProp<Tabs>>();
   const branches = useBranches(profile);
-  const [dialog, setDialog] = useState<'branches' | 'catalog'>();
+  const [dialog, setDialog] = useState<'branches' | 'catalog' | 'expenses' | 'wastage' | 'closing' | 'customers'>();
   const catalog = profile.role === 'Owner' || !!branches.data?.length;
+  const actions = [
+    { label: t.sales, icon: ReceiptText, action: () => navigation.navigate('Sales') },
+    { label: t.purchase, icon: ShoppingBasket, action: () => navigation.navigate('Purchase') },
+    { label: t.expenses, icon: Wallet, action: () => setDialog('expenses') },
+    { label: t.dailyClosing, icon: Calculator, action: () => setDialog('closing') },
+    { label: t.customers, icon: Contact, action: () => setDialog('customers') },
+    { label: t.wastage, icon: PackageX, action: () => setDialog('wastage') },
+    { label: t.stock, icon: Boxes, action: () => navigation.navigate('Stock') },
+    catalog ? { label: t.products, icon: Package, action: () => setDialog('catalog') }
+      : { label: t.branches, icon: Building2, action: () => setDialog('branches') },
+  ];
   return <Screen>
     <Brand trailing={<ThemeToggle />} />
     <Hero>
@@ -98,12 +118,10 @@ function Home({ profile }: { profile: Profile }) {
     <TodayCard profile={profile} />
     <LowStockCard profile={profile} open={() => navigation.navigate('Stock', { filter: 'low', at: Date.now() })} />
     <Heading size={21}>{t.quickActions}</Heading>
-    <View style={[layout.row, { alignItems: 'flex-start', gap: 8 }]}>
-      <QuickAction label={t.sales} icon={ReceiptText} action={() => navigation.navigate('Sales')} />
-      <QuickAction label={t.purchase} icon={ShoppingBasket} action={() => navigation.navigate('Purchase')} />
-      <QuickAction label={t.stock} icon={Boxes} action={() => navigation.navigate('Stock')} />
-      {catalog ? <QuickAction label={t.products} icon={Package} action={() => setDialog('catalog')} />
-        : <QuickAction label={t.branches} icon={Building2} action={() => setDialog('branches')} />}
+    <View style={[layout.row, { alignItems: 'flex-start', flexWrap: 'wrap', gap: 0, rowGap: 14 }]}>
+      {actions.map(item => <View key={item.label} style={{ width: '25%' }}>
+        <QuickAction label={item.label} icon={item.icon} action={item.action} />
+      </View>)}
     </View>
     {branches.isError ? <Card>
       <ErrorText>{t[errorMessage(branches.error)]}</ErrorText>
@@ -120,6 +138,10 @@ function Home({ profile }: { profile: Profile }) {
     </Card>
     {dialog === 'branches' ? <Branches profile={profile} close={() => setDialog(undefined)} /> : null}
     {dialog === 'catalog' ? <Catalog profile={profile} close={() => setDialog(undefined)} /> : null}
+    {dialog === 'expenses' ? <Expenses profile={profile} close={() => setDialog(undefined)} /> : null}
+    {dialog === 'wastage' ? <Wastage profile={profile} close={() => setDialog(undefined)} /> : null}
+    {dialog === 'closing' ? <DailyClosingScreen profile={profile} close={() => setDialog(undefined)} /> : null}
+    {dialog === 'customers' ? <Parties profile={profile} kind="Customer" close={() => setDialog(undefined)} /> : null}
   </Screen>;
 }
 
@@ -127,11 +149,18 @@ function More({ profile }: { profile: Profile }) {
   const { t, color } = useUi();
   const preferences = usePreferences();
   const branches = useBranches(profile);
-  const [dialog, setDialog] = useState<'branches' | 'users' | 'audit' | 'catalog' | 'customers' | 'suppliers'>();
+  const [dialog, setDialog] = useState<'branches' | 'users' | 'audit' | 'catalog' | 'customers' | 'suppliers'
+    | 'expenses' | 'wastage' | 'closing'>();
   const [error, setError] = useState<Message>();
   const [leaving, setLeaving] = useState(false);
   const onFailure = (failure: unknown) => setError(errorMessage(failure));
   const owner = profile.role === 'Owner';
+  const working = owner || !!branches.data?.length;
+  const operations = [
+    { key: 'expenses', label: t.expenses, icon: Wallet, show: working },
+    { key: 'wastage', label: t.wastage, icon: PackageX, show: working },
+    { key: 'closing', label: t.dailyClosing, icon: Calculator, show: working },
+  ] as const;
   const rows = [
     { key: 'branches', label: t.branches, icon: Building2, show: true },
     { key: 'catalog', label: t.products, icon: Package, show: owner || !!branches.data?.length },
@@ -167,7 +196,16 @@ function More({ profile }: { profile: Profile }) {
         <Text style={{ color: color.muted, fontSize: 13, marginTop: 2 }}>{t[roleName[profile.role]]} · {profile.organizationName}</Text>
       </View>
     </Card>
-    <Heading size={21}>{t.workspace}</Heading>
+    {working ? <>
+      <Heading size={21}>{t.operations}</Heading>
+      <Card style={{ gap: 4, paddingVertical: 8 }}>
+        {operations.filter(row => row.show).map((row, index) => <View key={row.key}>
+          {index ? <Divider /> : null}
+          <Row label={row.label} action={() => setDialog(row.key)} icon={<row.icon color={color.primary} size={20} />} />
+        </View>)}
+      </Card>
+    </> : null}
+    <Heading size={21}>{t.business}</Heading>
     <Card style={{ gap: 4, paddingVertical: 8 }}>
       {rows.filter(row => row.show).map((row, index) => <View key={row.key}>
         {index ? <Divider /> : null}
@@ -193,6 +231,9 @@ function More({ profile }: { profile: Profile }) {
     {dialog === 'audit' ? <Audit profile={profile} close={() => setDialog(undefined)} /> : null}
     {dialog === 'customers' || dialog === 'suppliers' ? <Parties profile={profile}
       kind={dialog === 'customers' ? 'Customer' : 'Supplier'} close={() => setDialog(undefined)} /> : null}
+    {dialog === 'expenses' ? <Expenses profile={profile} close={() => setDialog(undefined)} /> : null}
+    {dialog === 'wastage' ? <Wastage profile={profile} close={() => setDialog(undefined)} /> : null}
+    {dialog === 'closing' ? <DailyClosingScreen profile={profile} close={() => setDialog(undefined)} /> : null}
   </Screen>;
 }
 

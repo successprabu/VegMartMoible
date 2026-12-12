@@ -30,6 +30,7 @@ internal static partial class TradeEndpoints
         branch.MapGet("/today", Today).WithTags("Stock");
         MapReturnsAndStock(branch);
         MapSettlements(api, branch);
+        MapOperations(api, branch);
     }
 
     // ----- Customers and suppliers -----
@@ -408,6 +409,14 @@ internal static partial class TradeEndpoints
         var settlements = await db.Settlements.AsNoTracking()
             .Where(s => s.OrganizationId == actor.OrganizationId && s.BranchId == branchId && s.BusinessDate == date)
             .GroupBy(s => s.Kind).Select(g => new { Kind = g.Key, Total = g.Sum(s => s.Amount) }).ToListAsync(ct);
+        var expenses = await db.Expenses.AsNoTracking()
+            .Where(e => e.OrganizationId == actor.OrganizationId && e.BranchId == branchId && e.BusinessDate == date
+                && e.VoidedAt == null).SumAsync(e => e.Amount, ct);
+        var stockLoss = -await db.StockAdjustments.AsNoTracking()
+            .Where(a => a.OrganizationId == actor.OrganizationId && a.BranchId == branchId && a.BusinessDate == date)
+            .SumAsync(a => a.Value, ct);
+        var closed = await db.DailyClosings.AsNoTracking()
+            .AnyAsync(c => c.OrganizationId == actor.OrganizationId && c.BranchId == branchId && c.BusinessDate == date, ct);
         var cost = SeesCost(actor);
         var netCost = (sales?.Cost ?? 0) - (saleReturns?.Cost ?? 0);
         var netSales = (sales?.Total ?? 0) - (saleReturns?.Total ?? 0);
@@ -416,7 +425,9 @@ internal static partial class TradeEndpoints
             purchases?.Total ?? 0, purchases?.Transport ?? 0, purchases?.Credit ?? 0, cost ? stockValue : null,
             saleReturns?.Total ?? 0, purchaseReturns?.Total ?? 0, lowStock,
             settlements.SingleOrDefault(s => s.Kind == PartyKind.Customer)?.Total ?? 0,
-            settlements.SingleOrDefault(s => s.Kind == PartyKind.Supplier)?.Total ?? 0));
+            settlements.SingleOrDefault(s => s.Kind == PartyKind.Supplier)?.Total ?? 0, expenses,
+            cost ? stockLoss : null,
+            cost ? netSales - netCost - expenses - (purchases?.Transport ?? 0) - stockLoss : null, closed));
     }
 
     // ----- Shared posting helpers -----
@@ -431,6 +442,7 @@ internal static partial class TradeEndpoints
         DocumentKind.PurchaseReturn => $"PR-{number:D5}",
         DocumentKind.Collection => $"RC-{number:D5}",
         DocumentKind.SupplierPayment => $"PY-{number:D5}",
+        DocumentKind.Expense => $"E-{number:D5}",
         _ => $"A-{number:D5}"
     };
 

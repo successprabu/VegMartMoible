@@ -23,7 +23,7 @@ export type ReturnDocument = { id: string; number: string; kind: ReturnKind; bra
   sourceNumber: string; partyId: string | null; partyName: string | null; businessDate: string; total: number;
   refunded: number; credit: number; cost: number | null; note: string | null; createdBy: string; createdAt: string;
   lines: TradeLine[]; payments: { mode: PaymentMode; amount: number }[] };
-export type AdjustmentReason = 'Count' | 'Damaged' | 'Other';
+export type AdjustmentReason = 'Count' | 'Damaged' | 'Other' | 'Spoiled' | 'WeightLoss';
 export type TradeDocument = { id: string; number: string; branchId: string; partyId: string | null;
   partyName: string | null; businessDate: string; total: number; paid: number; balance: number;
   transportCharges: number | null; costOfGoods: number | null; note: string | null; createdBy: string;
@@ -49,7 +49,8 @@ export type Movement = { id: number; kind: MovementKind; documentNumber: string;
 export type DaySummary = { businessDate: string; salesCount: number; sales: number; costOfGoods: number;
   grossProfit: number; creditSales: number; purchaseCount: number; purchases: number; transportCharges: number;
   creditPurchases: number; stockValue: number; salesReturns: number; purchaseReturns: number; lowStock: number;
-  collections: number; supplierPayments: number };
+  collections: number; supplierPayments: number; expenses: number; wastage: number | null; netProfit: number | null;
+  closed: boolean };
 
 export const unitShort = { Kilogram: 'kg', Gram: 'g', Piece: 'pc', Bag: 'bag', Box: 'box', Bunch: 'bunch' } as const;
 

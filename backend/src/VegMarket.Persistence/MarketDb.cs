@@ -28,6 +28,8 @@ public sealed class MarketDb(DbContextOptions<MarketDb> options) : DbContext(opt
     public DbSet<BranchProduct> BranchProducts => Set<BranchProduct>();
     public DbSet<Settlement> Settlements => Set<Settlement>();
     public DbSet<SettlementAllocation> SettlementAllocations => Set<SettlementAllocation>();
+    public DbSet<Expense> Expenses => Set<Expense>();
+    public DbSet<DailyClosing> DailyClosings => Set<DailyClosing>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -104,6 +106,42 @@ public sealed class MarketDb(DbContextOptions<MarketDb> options) : DbContext(opt
         OnTradeCreating(model);
         OnReturnsAndStockCreating(model);
         OnSettlementsCreating(model);
+        OnOperationsCreating(model);
+    }
+
+    private static void OnOperationsCreating(ModelBuilder model)
+    {
+        var expenses = model.Entity<Expense>();
+        expenses.HasAlternateKey(x => new { x.OrganizationId, x.Id });
+        expenses.HasIndex(x => new { x.OrganizationId, x.ClientRequestId }).IsUnique();
+        expenses.HasIndex(x => new { x.OrganizationId, x.BranchId, x.Number }).IsUnique();
+        expenses.HasIndex(x => new { x.OrganizationId, x.BranchId, x.BusinessDate });
+        expenses.Property(x => x.Category).HasMaxLength(60);
+        expenses.Property(x => x.Mode).HasConversion<string>().HasMaxLength(16);
+        Money(expenses.Property(x => x.Amount));
+        expenses.Property(x => x.Note).HasMaxLength(300);
+        expenses.ToTable(t => t.HasCheckConstraint("CK_Expenses_Amount", "\"Amount\" > 0"));
+        expenses.HasOne<Branch>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.BranchId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        expenses.HasOne<User>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.CreatedBy })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+
+        var closings = model.Entity<DailyClosing>();
+        closings.HasIndex(x => new { x.OrganizationId, x.BranchId, x.BusinessDate }).IsUnique();
+        foreach (var property in new[] { nameof(DailyClosing.OpeningCash), nameof(DailyClosing.CashSales),
+            nameof(DailyClosing.CashCollections), nameof(DailyClosing.CashPurchaseRefunds), nameof(DailyClosing.CashSaleRefunds),
+            nameof(DailyClosing.CashPurchases), nameof(DailyClosing.CashSupplierPayments), nameof(DailyClosing.CashExpenses),
+            nameof(DailyClosing.ExpectedCash), nameof(DailyClosing.CountedCash), nameof(DailyClosing.Difference),
+            nameof(DailyClosing.TakenOut) })
+            closings.Property<decimal>(property).HasPrecision(16, 2);
+        closings.Property(x => x.Note).HasMaxLength(300);
+        closings.ToTable(t => t.HasCheckConstraint("CK_DailyClosings_Cash",
+            "\"CountedCash\" >= 0 AND \"TakenOut\" >= 0 AND \"TakenOut\" <= \"CountedCash\" " +
+            "AND \"Difference\" = \"CountedCash\" - \"ExpectedCash\""));
+        closings.HasOne<Branch>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.BranchId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        closings.HasOne<User>().WithMany().HasForeignKey(x => new { x.OrganizationId, x.ClosedBy })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.Id }).OnDelete(DeleteBehavior.Restrict);
     }
 
     private static void OnSettlementsCreating(ModelBuilder model)

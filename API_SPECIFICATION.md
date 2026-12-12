@@ -45,6 +45,14 @@ All routes below use `/api/v1`. Authenticated requests carry a Bearer access tok
 | GET /branches/{branchId}/settlements?kind=Customer&before= | Page through collections (`Customer`) or supplier payments (`Supplier`), 30 at a time, newest first |
 | GET /branches/{branchId}/settlements/{id} | Receipt with payments, the bills it cleared and the party balance now |
 | GET /parties/{id}/statement | Account statement: the party with its balance, the opening balance and the latest 100 bills, returns and payments with the running balance, newest first |
+| GET /expense-categories | Common expense categories, then the business's own, most used first |
+| POST /branches/{branchId}/expenses | Record an expense: `clientRequestId`, `category` (free text up to 60), `amount`, `mode`, `note` |
+| GET /branches/{branchId}/expenses?before= | Page through expenses, 30 at a time, newest first |
+| POST /branches/{branchId}/expenses/{id}/void | Owners and managers cancel a mistaken expense; it stays listed as cancelled and leaves the totals |
+| POST /branches/{branchId}/wastage | Owners and managers write off stock: `clientRequestId`, `reason` (`Spoiled`, `Damaged`, `WeightLoss`, `Other` with a note), `lines` of `productId` and `quantity`. Taken at FIFO cost; more than on hand returns 409 with `shortages` |
+| GET /branches/{branchId}/adjustments?before= | Page through wastage and stock counts with their products and quantities. Values are null for staff |
+| GET /branches/{branchId}/closing | Today's cash figures: opening cash, cash in and out by kind, expected cash, and the closing if the day is closed (`changed` when cash moved after it) |
+| POST /branches/{branchId}/closing | Close today with `countedCash`, `takenOut` and `note`. Once per branch and day (409 after that) |
 
 Authorization is checked against current API state. Out-of-scope branch writes return 404. Invalid input returns a validation problem. Duplicate identifiers return 409. The API exposes unauthenticated `/health/live` and `/health/ready` endpoints.
 
@@ -55,3 +63,5 @@ Assigned managers and staff can read active catalog entries. Owners can read ina
 Returns take `clientRequestId`, `lines` and `payments` (what is paid back now). The return total is each line's share of its posted amount, proportional and rounded to paise, with the return that takes the last of a line taking whatever is left. Whatever is not paid back comes off what is still owed on the bill (`outstanding` on the bill) and cannot exceed it, so a fully paid bill needs the whole return paid back. Asking for more than is left on a line returns 409 with a `lines` list of `lineNumber` and `returnable`; a purchase return that would take stock below zero returns 409 with `shortages`. Bills now carry `outstanding`, `returns` and, per line, `lineNumber`, `returned` and `returnedAmount`. Return numbers run per branch as `SR-00001` and `PR-00001`, stock counts as `A-00001`.
 
 Collections and supplier payments cannot exceed what the party owes across all branches (400 otherwise), so a balance never goes below zero. Naming a `billId` that owes nothing returns 400. Retries with the same `clientRequestId` return the settlement already posted. Bills now carry `settledLater` (paid through collections or supplier payments) and `outstanding` is net of returns and those payments; a return on a bill can only take credit off what is still outstanding. `/today` adds `collections` and `supplierPayments`. Numbers run per branch as `RC-00001` (received) and `PY-00001` (paid).
+
+`/today` adds `expenses` (not cancelled, without purchase transport), `wastage` (value lost to wastage and stock counts, at cost), `netProfit` (gross profit less expenses, transport and wastage) and `closed`. Staff get null for wastage and net profit. Expense numbers run per branch as `E-00001`; wastage shares the stock count numbers (`A-00001`).

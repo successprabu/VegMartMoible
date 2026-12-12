@@ -63,7 +63,8 @@ public sealed record MovementPage(IReadOnlyList<MovementInfo> Items, long? NextB
 public sealed record DaySummary(DateOnly BusinessDate, int SalesCount, decimal Sales, decimal? CostOfGoods,
     decimal? GrossProfit, decimal CreditSales, int PurchaseCount, decimal Purchases, decimal TransportCharges,
     decimal CreditPurchases, decimal? StockValue, decimal SalesReturns = 0, decimal PurchaseReturns = 0,
-    int LowStock = 0, decimal Collections = 0, decimal SupplierPayments = 0);
+    int LowStock = 0, decimal Collections = 0, decimal SupplierPayments = 0, decimal Expenses = 0,
+    decimal? Wastage = null, decimal? NetProfit = null, bool Closed = false);
 
 public static class TradeLimits
 {
