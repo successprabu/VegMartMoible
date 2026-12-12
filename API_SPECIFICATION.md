@@ -60,6 +60,7 @@ All routes below use `/api/v1`. Authenticated requests carry a Bearer access tok
 | POST /transfers/{id}/receive | The destination confirms what arrived per line (no more than was sent) and an optional `note` |
 | POST /transfers/{id}/cancel | Cancel a request that has not been sent. Staff can cancel only their own |
 | GET /branches/{branchId}/transfers?open=true&before= | Transfers into and out of a branch, newest first; `open` keeps those still to be sent or received |
+| GET /reports/summary?from=&to=&branchId= | Totals for a period of up to 366 business days: sales, returns, gross and net profit, expenses, wastage, purchases, collections and supplier payments, sales by day, per-branch comparison, top ten products, receivable, payable and stock value. Without `branchId` it covers every branch the caller can see (owners: all). Staff get null for cost and profit figures |
 
 Authorization is checked against current API state. Out-of-scope branch writes return 404. Invalid input returns a validation problem. Duplicate identifiers return 409. The API exposes unauthenticated `/health/live` and `/health/ready` endpoints.
 

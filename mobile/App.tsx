@@ -26,6 +26,7 @@ import Calculator from 'lucide-react-native/icons/calculator';
 import PackageX from 'lucide-react-native/icons/package-x';
 import Wallet from 'lucide-react-native/icons/wallet';
 import ArrowLeftRight from 'lucide-react-native/icons/arrow-left-right';
+import ChartColumn from 'lucide-react-native/icons/chart-column';
 import { Accounts } from './src/Accounts';
 import { Audit } from './src/Audit';
 import { TradeScreen } from './src/Billing';
@@ -34,6 +35,7 @@ import { Catalog } from './src/Catalog';
 import { Parties } from './src/Parties';
 import { DailyClosingScreen, Expenses, Wastage } from './src/Operations';
 import { Transfers } from './src/Transfers';
+import { Reports, WeekCard } from './src/Reports';
 import { StockFilter, StockScreen } from './src/Stock';
 import { money, useToday } from './src/trade';
 import { errorMessage, Profile, queryClient, restoreSession, signOut, useSession } from './src/api';
@@ -93,7 +95,7 @@ function Home({ profile }: { profile: Profile }) {
   const navigation = useNavigation<BottomTabNavigationProp<Tabs>>();
   const branches = useBranches(profile);
   const [dialog, setDialog] = useState<'branches' | 'catalog' | 'expenses' | 'wastage' | 'closing' | 'customers'
-    | 'transfers'>();
+    | 'transfers' | 'reports'>();
   const catalog = profile.role === 'Owner' || !!branches.data?.length;
   const actions = [
     { label: t.sales, icon: ReceiptText, action: () => navigation.navigate('Sales') },
@@ -119,6 +121,7 @@ function Home({ profile }: { profile: Profile }) {
       <BranchSelector profile={profile} onBanner />
     </Hero>
     <TodayCard profile={profile} />
+    {catalog ? <WeekCard profile={profile} open={() => setDialog('reports')} /> : null}
     <LowStockCard profile={profile} open={() => navigation.navigate('Stock', { filter: 'low', at: Date.now() })} />
     <Heading size={21}>{t.quickActions}</Heading>
     <View style={[layout.row, { alignItems: 'flex-start', flexWrap: 'wrap', gap: 0, rowGap: 14 }]}>
@@ -146,6 +149,7 @@ function Home({ profile }: { profile: Profile }) {
     {dialog === 'closing' ? <DailyClosingScreen profile={profile} close={() => setDialog(undefined)} /> : null}
     {dialog === 'customers' ? <Parties profile={profile} kind="Customer" close={() => setDialog(undefined)} /> : null}
     {dialog === 'transfers' ? <Transfers profile={profile} close={() => setDialog(undefined)} /> : null}
+    {dialog === 'reports' ? <Reports profile={profile} close={() => setDialog(undefined)} /> : null}
   </Screen>;
 }
 
@@ -154,7 +158,7 @@ function More({ profile }: { profile: Profile }) {
   const preferences = usePreferences();
   const branches = useBranches(profile);
   const [dialog, setDialog] = useState<'branches' | 'users' | 'audit' | 'catalog' | 'customers' | 'suppliers'
-    | 'expenses' | 'wastage' | 'closing' | 'transfers'>();
+    | 'expenses' | 'wastage' | 'closing' | 'transfers' | 'reports'>();
   const [error, setError] = useState<Message>();
   const [leaving, setLeaving] = useState(false);
   const onFailure = (failure: unknown) => setError(errorMessage(failure));
@@ -167,6 +171,7 @@ function More({ profile }: { profile: Profile }) {
     { key: 'closing', label: t.dailyClosing, icon: Calculator, show: working },
   ] as const;
   const rows = [
+    { key: 'reports', label: t.reports, icon: ChartColumn, show: working },
     { key: 'branches', label: t.branches, icon: Building2, show: true },
     { key: 'catalog', label: t.products, icon: Package, show: owner || !!branches.data?.length },
     { key: 'customers', label: t.customers, icon: Contact, show: owner || !!branches.data?.length },
@@ -240,6 +245,7 @@ function More({ profile }: { profile: Profile }) {
     {dialog === 'wastage' ? <Wastage profile={profile} close={() => setDialog(undefined)} /> : null}
     {dialog === 'closing' ? <DailyClosingScreen profile={profile} close={() => setDialog(undefined)} /> : null}
     {dialog === 'transfers' ? <Transfers profile={profile} close={() => setDialog(undefined)} /> : null}
+    {dialog === 'reports' ? <Reports profile={profile} close={() => setDialog(undefined)} /> : null}
   </Screen>;
 }
 

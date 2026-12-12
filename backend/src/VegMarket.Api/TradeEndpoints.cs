@@ -32,6 +32,7 @@ internal static partial class TradeEndpoints
         MapSettlements(api, branch);
         MapOperations(api, branch);
         MapTransfers(api, branch);
+        MapReports(api);
     }
 
     // ----- Customers and suppliers -----
