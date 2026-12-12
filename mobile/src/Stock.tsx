@@ -243,14 +243,15 @@ export function StockScreen({ profile }: { profile: Profile }) {
     </View>
     <BranchSelector profile={profile} />
     {!branch ? <Card><Body>{t.chooseBranchFirst}</Body></Card> : <>
-      {today?.stockValue != null ? <Hero>
-        <View style={{ gap: 6, paddingRight: 96, minHeight: 80 }}>
+      {today?.stockValue != null ? <Hero compact>
+        <View style={{ gap: 4, paddingRight: 96 }}>
           <Eyebrow tone={color.bannerMuted}>{t.stockValue}</Eyebrow>
-          <Text style={{ color: color.onBanner, fontSize: 32, fontWeight: '800' }}>{money(today.stockValue)}</Text>
-          <Text style={{ color: color.bannerMuted, fontSize: 13.5 }}>{t.fifoCost}</Text>
+          <Text style={{ color: color.onBanner, fontSize: 26, fontWeight: '800' }}>{money(today.stockValue)}</Text>
+          <Text style={{ color: color.bannerMuted, fontSize: 13 }}>{t.fifoCost}</Text>
         </View>
       </Hero> : null}
-      <Field label={t.searchProducts} maxLength={80} value={input} onChangeText={setInput} />
+      <Field label={t.searchProducts} maxLength={80} value={input} onChangeText={setInput}
+        placeholder={t.searchProductsHint} />
       <Segmented label={t.stock} value={filter} change={setFilter} options={[
         { value: 'inStock', label: t.inStockFilter },
         { value: 'low', label: today?.lowStock ? `${t.lowStock} (${today.lowStock})` : t.lowStock },

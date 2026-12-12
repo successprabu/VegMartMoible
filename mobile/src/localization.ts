@@ -235,6 +235,7 @@ const en = {
   offlineProducts: 'Offline: showing products saved on this phone.',
   offline: 'Offline',
   unsentOnSignOut: 'Some bills have not been sent yet. They stay on this phone and are sent the next time you sign in.',
+  searchProductsHint: 'Tomato, onion…',
 } as const;
 
 const ta: Record<keyof typeof en, string> = {
@@ -484,6 +485,7 @@ const ta: Record<keyof typeof en, string> = {
   offlineProducts: 'இணைப்பு இல்லை: இந்த போனில் சேமித்த பொருட்கள் காட்டப்படுகின்றன.',
   offline: 'இணைப்பு இல்லை',
   unsentOnSignOut: 'சில பில்கள் இன்னும் அனுப்பப்படவில்லை. அவை இந்த போனில் இருக்கும், அடுத்த முறை உள்நுழையும்போது அனுப்பப்படும்.',
+  searchProductsHint: 'தக்காளி, வெங்காயம்…',
 };
 
 export const strings = { en, ta };

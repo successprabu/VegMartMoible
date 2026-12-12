@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Quick wins for billing: tap a quantity chip (¼, ½, 1, 2, 5 kg or similar for other units) instead of typing it, hint text in the product search and rate/discount fields, product codes that just repeat the name are hidden, and the Sales/Purchase/Stock heroes are more compact so the list below is not pushed off screen.
 - Added offline billing: sales and purchases made without a connection are saved on the phone and sent automatically when it returns, without ever posting twice. The app opens offline with the last seen data, the product picker searches products saved on the phone, and waiting or refused bills are listed with Send now, Retry and Discard. Bills keep the business day they were made. No migration; needs a new APK build.
 - Added reports: today, last 7 days, 30 days or a year for one branch or all branches, with net sales, profit, expenses, wastage, a sales-by-day chart, branch comparison, best sellers and what is owed both ways, shareable as a PDF. Home shows a 7-day sales chart. No migration.
 - Added stock transfers between branches: ask another branch for stock or send it straight away, see what is on the way, and confirm what arrived. Stock moves at its purchase cost and anything lost on the way counts as wastage. New migration: StockTransfers.

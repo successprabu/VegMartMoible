@@ -19,12 +19,19 @@ import { ReturnComposer, ReturnDetail, ShareButton } from './Returns';
 import { SettlementComposer, SettlementDetail } from './PartyAccount';
 import {
   afterPosting, asNumber, fromUnits, linePaise, money, Party, PaymentMode, quantity, ReturnDocument, ReturnPage,
-  SettlementDocument, StockItem, StockPage, toUnits, TradeDocument, TradeKind, TradePage, tradeKey, unitShort, useToday,
+  SettlementDocument, StockItem, StockPage, toUnits, TradeDocument, TradeKind, TradePage, tradeKey, Unit, unitShort,
+  useToday,
 } from './trade';
 import {
   Amount, Body, Button, Card, Divider, ErrorText, Eyebrow, Field, Heading, Hero, IconButton, Row, Screen, Segmented,
-  Sheet, SmallField, ThemeToggle, layout,
+  Sheet, SmallField, ThemeToggle, layout, radius,
 } from './ui';
+
+/** The quantities a vegetable shop sells most, as quick-tap chips under the quantity field. */
+const quantityChips: Record<Unit, string[]> = {
+  Kilogram: ['0.25', '0.5', '1', '2', '5'], Gram: ['100', '250', '500', '1000'],
+  Piece: ['1', '2', '5', '10'], Bunch: ['1', '2', '5'], Bag: ['1', '2', '5'], Box: ['1', '2', '5'],
+};
 
 type Line = { key: string; item: StockItem; quantity: string; rate: string; discount: string };
 type PriceList = 'retail' | 'wholesale';
@@ -113,7 +120,8 @@ export function ProductPicker({ profile, branchId, kind, close, pick }: {
       keyboardShouldPersistTaps="handled" contentContainerStyle={layout.content}
       onEndReached={() => { if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage(); }}
       ListHeaderComponent={<View style={{ gap: 12 }}>
-        <Field label={t.searchProducts} maxLength={80} value={input} onChangeText={setInput} autoFocus />
+        <Field label={t.searchProducts} maxLength={80} value={input} onChangeText={setInput} autoFocus
+          placeholder={t.searchProductsHint} />
         {offline ? <Text style={{ color: color.warning, fontSize: 13.5, fontWeight: '700' }}>{t.offlineProducts}</Text>
           : query.isError ? <Card>
           <ErrorText>{t[errorMessage(query.error)]}</ErrorText>
@@ -124,7 +132,8 @@ export function ProductPicker({ profile, branchId, kind, close, pick }: {
         query.isSuccess || offline ? <Body>{kind === 'sale' ? t.nothingInStock : t.noProducts}</Body> : undefined}
       renderItem={({ item }) => <Card>
         <Row label={item.name} action={() => pick(item)}
-          value={[item.code, `${t.inStock} ${quantity(item.quantity, item.unit)}`,
+          value={[item.code.toLocaleUpperCase() === item.name.toLocaleUpperCase() ? null : item.code,
+            `${t.inStock} ${quantity(item.quantity, item.unit)}`,
             item.retailPrice != null ? `${money(item.retailPrice)}/${unitShort[item.unit]}` : null].filter(Boolean).join(' · ')} />
       </Card>} />
   </Sheet>;
@@ -244,8 +253,20 @@ function BillComposer({ profile, branch, kind, close, posted, queued }: {
       <View style={[layout.row, { alignItems: 'flex-start' }]}>
         <SmallField label={t.quantity} value={line.quantity} suffix={unitShort[line.item.unit]} error={!valid}
           change={text => update(line.key, { quantity: text })} />
-        <SmallField label={`${t.rate} ₹`} value={line.rate} error={!valid} change={text => update(line.key, { rate: text })} />
-        <SmallField label={`${t.discount} ₹`} value={line.discount} change={text => update(line.key, { discount: text })} />
+        <SmallField label={`${t.rate} ₹`} value={line.rate} error={!valid} placeholder="0.00"
+          change={text => update(line.key, { rate: text })} />
+        <SmallField label={`${t.discount} ₹`} value={line.discount} placeholder="0.00"
+          change={text => update(line.key, { discount: text })} />
+      </View>
+      <View style={[layout.row, { flexWrap: 'wrap', gap: 6 }]}>
+        {quantityChips[line.item.unit].map(value => <Pressable key={value} accessibilityRole="button"
+          onPress={() => update(line.key, { quantity: value })}
+          style={({ pressed }) => [{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill,
+            backgroundColor: line.quantity === value ? color.primary : color.soft, opacity: pressed ? 0.7 : 1 }]}>
+          <Text style={{ color: line.quantity === value ? color.onPrimary : color.text, fontSize: 13, fontWeight: '700' }}>
+            {value} {unitShort[line.item.unit]}
+          </Text>
+        </Pressable>)}
       </View>
       <Amount label={t.amount} value={valid ? money(paise / 100) : '—'} />
     </Card>)}
@@ -368,13 +389,13 @@ function TodayHero({ profile, branchId, kind }: { profile: Profile; branchId: st
     : [`${today.purchaseCount} ${t.bills}`, today.creditPurchases ? `${t.credit} ${money(today.creditPurchases)}` : null,
       today.transportCharges ? `${t.transport} ${money(today.transportCharges)}` : null,
       today.purchaseReturns ? `${t.returns} ${money(today.purchaseReturns)}` : null] : [];
-  return <Hero>
-    <View style={{ gap: 6, paddingRight: 96, minHeight: 92 }}>
+  return <Hero compact>
+    <View style={{ gap: 4, paddingRight: 96 }}>
       <Eyebrow tone={color.bannerMuted}>{sale ? t.todaySales : t.todayPurchases}</Eyebrow>
-      <Text style={{ color: color.onBanner, fontSize: 32, fontWeight: '800' }}>
+      <Text style={{ color: color.onBanner, fontSize: 26, fontWeight: '800' }}>
         {today ? money(sale ? today.sales : today.purchases) : '—'}
       </Text>
-      <Text style={{ color: color.bannerMuted, fontSize: 13.5 }}>{lines.filter(Boolean).join(' · ')}</Text>
+      <Text style={{ color: color.bannerMuted, fontSize: 13 }}>{lines.filter(Boolean).join(' · ')}</Text>
     </View>
   </Hero>;
 }
