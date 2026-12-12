@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, Text, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { DarkTheme, DefaultTheme, NavigationContainer, useNavigation } from '@react-navigation/native';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SystemUI from 'expo-system-ui';
 import { StatusBar } from 'expo-status-bar';
@@ -36,6 +36,8 @@ import { Parties } from './src/Parties';
 import { DailyClosingScreen, Expenses, Wastage } from './src/Operations';
 import { Transfers } from './src/Transfers';
 import { Reports, WeekCard } from './src/Reports';
+import { cachePersister, useOutboxSync, waitingCount } from './src/offline';
+import { WaitingBanner } from './src/OfflineBills';
 import { StockFilter, StockScreen } from './src/Stock';
 import { money, useToday } from './src/trade';
 import { errorMessage, Profile, queryClient, restoreSession, signOut, useSession } from './src/api';
@@ -120,6 +122,7 @@ function Home({ profile }: { profile: Profile }) {
       </View>
       <BranchSelector profile={profile} onBanner />
     </Hero>
+    <WaitingBanner profile={profile} />
     <TodayCard profile={profile} />
     {catalog ? <WeekCard profile={profile} open={() => setDialog('reports')} /> : null}
     <LowStockCard profile={profile} open={() => navigation.navigate('Stock', { filter: 'low', at: Date.now() })} />
@@ -181,7 +184,7 @@ function More({ profile }: { profile: Profile }) {
   ] as const;
 
   function confirmSignOut() {
-    Alert.alert(t.confirmLogout, undefined, [
+    Alert.alert(t.confirmLogout, waitingCount(profile) ? t.unsentOnSignOut : undefined, [
       { text: t.cancel, style: 'cancel' },
       { text: t.signOut, style: 'destructive', onPress: async () => {
         setError(undefined);
@@ -253,6 +256,7 @@ function Workspace({ profile }: { profile: Profile }) {
   const { t, color, isDark } = useUi();
   const insets = useSafeAreaInsets();
   const base = isDark ? DarkTheme : DefaultTheme;
+  useOutboxSync(profile);
   return <NavigationContainer theme={{ ...base, colors: { ...base.colors, background: color.background,
     card: color.tabBar, text: color.text, border: color.border, primary: color.primary } }}>
     <Tab.Navigator safeAreaInsets={{ bottom: 0 }} screenOptions={({ route }) => ({
@@ -319,6 +323,9 @@ function Root() {
 
 export default function App() {
   return <SafeAreaProvider>
-    <QueryClientProvider client={queryClient}><Root /></QueryClientProvider>
+    <PersistQueryClientProvider client={queryClient}
+      persistOptions={{ persister: cachePersister, maxAge: 7 * 24 * 60 * 60_000, buster: 'v1' }}>
+      <Root />
+    </PersistQueryClientProvider>
   </SafeAreaProvider>;
 }

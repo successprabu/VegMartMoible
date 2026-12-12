@@ -18,10 +18,12 @@ public sealed record PaymentInput([property: JsonRequired] PaymentMode Mode, [pr
 /// ClientRequestId is generated once per bill on the device and reused on every retry, so a retried
 /// request returns the bill that was already posted instead of posting it twice.
 /// </summary>
+/// BilledAt is set only by bills made offline: the time on the device when the bill was made, so a bill that syncs
+/// later still lands on the business day it was made.
 public sealed record PostPurchase(Guid ClientRequestId, Guid? SupplierId, TradeLineInput[] Lines,
-    PaymentInput[] Payments, decimal TransportCharges = 0, string? Note = null);
+    PaymentInput[] Payments, decimal TransportCharges = 0, string? Note = null, DateTimeOffset? BilledAt = null);
 public sealed record PostSale(Guid ClientRequestId, Guid? CustomerId, TradeLineInput[] Lines,
-    PaymentInput[] Payments, string? Note = null);
+    PaymentInput[] Payments, string? Note = null, DateTimeOffset? BilledAt = null);
 
 /// <summary>Returned and ReturnedAmount are the quantity and amount of this line already taken back by returns.</summary>
 public sealed record TradeLineInfo(Guid ProductId, string ProductCode, string ProductName, SellingUnit Unit,

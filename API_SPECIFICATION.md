@@ -26,10 +26,10 @@ All routes below use `/api/v1`. Authenticated requests carry a Bearer access tok
 | GET /parties?kind=Customer&search= | List up to 50 customers or suppliers by name, with the outstanding credit balance |
 | POST /parties | Add a customer or supplier (any account with a branch) |
 | PUT /parties/{id} | Update name, phone, address and active status as an owner or manager |
-| POST /branches/{branchId}/purchases | Post a purchase: adds stock as FIFO layers, records payments, credit and transport charges |
+| POST /branches/{branchId}/purchases | Post a purchase: adds stock as FIFO layers, records payments, credit and transport charges. Optional `billedAt` (see sales) |
 | GET /branches/{branchId}/purchases?before= | Page through purchases, 30 at a time, newest first |
 | GET /branches/{branchId}/purchases/{id} | Purchase bill with lines and payments |
-| POST /branches/{branchId}/sales | Post a sale: checks stock, takes FIFO cost, records split payments and credit |
+| POST /branches/{branchId}/sales | Post a sale: checks stock, takes FIFO cost, records split payments and credit. Bills made offline send `billedAt`, the device time they were made: the bill lands on that business day (up to 7 days back; today if that day is closed). Older or future times return 400 |
 | GET /branches/{branchId}/sales?before= | Page through sales, 30 at a time, newest first |
 | GET /branches/{branchId}/sales/{id} | Sale bill with lines, payments and (owners and managers) cost |
 | GET /branches/{branchId}/stock?search=&after=&inStock=&low= | Quantity and FIFO value on hand per product, 30 per page, with the branch's prices, minimum stock and a `low` flag |

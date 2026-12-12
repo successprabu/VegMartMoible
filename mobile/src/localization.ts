@@ -224,6 +224,17 @@ const en = {
   last7Days: 'Last 7 days',
   seeReports: 'See reports',
   analytics: 'Reports and analysis',
+  savedOffline: 'No connection. The bill is saved on this phone and will be sent automatically.',
+  billsWaiting: 'bills waiting to send',
+  offlineHint: 'Saved on this phone. They are sent automatically when the connection is back.',
+  lastSent: 'Last sent',
+  waitingToSend: 'Waiting to send',
+  notSent: 'Not sent',
+  discard: 'Discard',
+  confirmDiscardBill: 'Discard this bill? It was never sent, so it will be lost.',
+  offlineProducts: 'Offline: showing products saved on this phone.',
+  offline: 'Offline',
+  unsentOnSignOut: 'Some bills have not been sent yet. They stay on this phone and are sent the next time you sign in.',
 } as const;
 
 const ta: Record<keyof typeof en, string> = {
@@ -462,6 +473,17 @@ const ta: Record<keyof typeof en, string> = {
   last7Days: 'கடந்த 7 நாட்கள்',
   seeReports: 'அறிக்கைகளைப் பார்',
   analytics: 'அறிக்கைகள் மற்றும் பகுப்பாய்வு',
+  savedOffline: 'இணைப்பு இல்லை. பில் இந்த போனில் சேமிக்கப்பட்டது, இணைப்பு வந்ததும் தானாக அனுப்பப்படும்.',
+  billsWaiting: 'பில்கள் அனுப்பக் காத்திருக்கின்றன',
+  offlineHint: 'இந்த போனில் சேமிக்கப்பட்டுள்ளன. இணைப்பு வந்ததும் தானாக அனுப்பப்படும்.',
+  lastSent: 'கடைசியாக அனுப்பியது',
+  waitingToSend: 'அனுப்பக் காத்திருக்கிறது',
+  notSent: 'அனுப்பப்படவில்லை',
+  discard: 'நீக்கு',
+  confirmDiscardBill: 'இந்த பில்லை நீக்கவா? இது அனுப்பப்படவில்லை, எனவே இழக்கப்படும்.',
+  offlineProducts: 'இணைப்பு இல்லை: இந்த போனில் சேமித்த பொருட்கள் காட்டப்படுகின்றன.',
+  offline: 'இணைப்பு இல்லை',
+  unsentOnSignOut: 'சில பில்கள் இன்னும் அனுப்பப்படவில்லை. அவை இந்த போனில் இருக்கும், அடுத்த முறை உள்நுழையும்போது அனுப்பப்படும்.',
 };
 
 export const strings = { en, ta };

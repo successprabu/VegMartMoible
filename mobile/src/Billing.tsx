@@ -11,6 +11,8 @@ import Undo2 from 'lucide-react-native/icons/undo-2';
 import UserRound from 'lucide-react-native/icons/user-round';
 import { ApiError, api, Branch, errorMessage, Profile } from './api';
 import { BranchSelector, useWorkingBranch } from './Branches';
+import { isOffline, markOnline, QueuedBill, queueBill, useQueued } from './offline';
+import { WaitingBills } from './OfflineBills';
 import { usePreferences, useUi } from './preferences';
 import { Parties } from './Parties';
 import { ReturnComposer, ReturnDetail, ShareButton } from './Returns';
@@ -42,13 +44,50 @@ function useDebounced(input: string) {
   return value;
 }
 
+/**
+ * Every product of a branch with its stock, kept on the phone for billing without a connection. Loaded in the
+ * background when the Sales or Purchase tab opens.
+ */
+export function useBranchStock(profile: Profile, branchId: string | undefined, inStock: boolean) {
+  return useQuery({
+    queryKey: [...tradeKey(profile, branchId ?? ''), 'stock-all', inStock],
+    staleTime: 5 * 60_000,
+    enabled: !!branchId,
+    queryFn: async ({ signal }) => {
+      const items: StockItem[] = [];
+      let after: string | null = null;
+      for (let page = 0; page < 40; page++) {
+        const params = new URLSearchParams();
+        if (inStock) params.set('inStock', 'true');
+        if (after) params.set('after', after);
+        const result: StockPage = await api<StockPage>(`/branches/${branchId}/stock?${params.toString()}`, { signal });
+        items.push(...result.items);
+        after = result.nextAfter;
+        if (!after) break;
+      }
+      return items;
+    },
+  });
+}
+
+/** Stock as the phone sees it: what the server last said, less sales and plus purchases still waiting to be sent. */
+function withQueued(items: StockItem[], queued: QueuedBill[]) {
+  return items.map(item => {
+    const change = queued.reduce((sum, bill) => sum + bill.lines.filter(line => line.productId === item.productId)
+      .reduce((total, line) => total + (bill.kind === 'sale' ? -line.quantity : line.quantity), 0), 0);
+    return change ? { ...item, quantity: Math.round((item.quantity + change) * 1000) / 1000 } : item;
+  });
+}
+
 /** Product search over branch stock. Sales list only products in stock, with the quantity available. */
 export function ProductPicker({ profile, branchId, kind, close, pick }: {
   profile: Profile; branchId: string; kind: TradeKind; close: () => void; pick: (item: StockItem) => void;
 }) {
-  const { t } = useUi();
+  const { t, color } = useUi();
   const [input, setInput] = useState('');
   const search = useDebounced(input);
+  const queued = useQueued(profile, branchId);
+  const saved = useBranchStock(profile, branchId, kind === 'sale');
   const query = useInfiniteQuery({
     queryKey: [...tradeKey(profile, branchId), 'stock', search, kind === 'sale'],
     initialPageParam: null as string | null,
@@ -61,19 +100,28 @@ export function ProductPicker({ profile, branchId, kind, close, pick }: {
     },
     getNextPageParam: page => page.nextAfter,
   });
+  const offline = query.isError && isOffline(query.error) && !!saved.data;
+  const items = useMemo(() => {
+    if (!offline) return query.data ? withQueued(query.data.pages.flatMap(page => page.items), queued) : undefined;
+    const term = search.toLocaleLowerCase();
+    return withQueued(saved.data!.filter(item => !term || item.name.toLocaleLowerCase().includes(term)
+      || item.code.toLocaleLowerCase().includes(term)), queued);
+  }, [offline, query.data, saved.data, search, queued]);
+  const shown = kind === 'sale' ? items?.filter(item => item.quantity > 0) : items;
   return <Sheet title={t.addItem} onClose={close} scroll={false}>
-    <FlatList data={query.data?.pages.flatMap(page => page.items)} keyExtractor={item => item.productId}
+    <FlatList data={shown} keyExtractor={item => item.productId}
       keyboardShouldPersistTaps="handled" contentContainerStyle={layout.content}
       onEndReached={() => { if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage(); }}
       ListHeaderComponent={<View style={{ gap: 12 }}>
         <Field label={t.searchProducts} maxLength={80} value={input} onChangeText={setInput} autoFocus />
-        {query.isError ? <Card>
+        {offline ? <Text style={{ color: color.warning, fontSize: 13.5, fontWeight: '700' }}>{t.offlineProducts}</Text>
+          : query.isError ? <Card>
           <ErrorText>{t[errorMessage(query.error)]}</ErrorText>
           <Button quiet label={t.retry} action={() => void query.refetch()} />
         </Card> : null}
       </View>}
       ListEmptyComponent={query.isPending ? <Body>{t.loading}</Body> :
-        query.isSuccess ? <Body>{kind === 'sale' ? t.nothingInStock : t.noProducts}</Body> : undefined}
+        query.isSuccess || offline ? <Body>{kind === 'sale' ? t.nothingInStock : t.noProducts}</Body> : undefined}
       renderItem={({ item }) => <Card>
         <Row label={item.name} action={() => pick(item)}
           value={[item.code, `${t.inStock} ${quantity(item.quantity, item.unit)}`,
@@ -93,8 +141,9 @@ function shortageMessage(error: unknown, lines: Line[]) {
 }
 
 /** New sale or purchase. One request id per bill makes a retry after a dropped connection safe. */
-function BillComposer({ profile, branch, kind, close, posted }: {
+function BillComposer({ profile, branch, kind, close, posted, queued }: {
   profile: Profile; branch: Branch; kind: TradeKind; close: () => void; posted: (bill: TradeDocument) => void;
+  queued: () => void;
 }) {
   const { t, color } = useUi();
   const [requestId] = useState(() => Crypto.randomUUID());
@@ -141,8 +190,7 @@ function BillComposer({ profile, branch, kind, close, posted }: {
     if (balance > 0 && !party) return setError(sale ? t.creditNeedsCustomer : t.creditNeedsSupplier);
     setError(undefined);
     setBusy(true);
-    try {
-      const body = {
+    const body = {
         clientRequestId: requestId,
         lines: parsed.map(({ line, q, r, d }) => ({ productId: line.item.productId, quantity: asNumber(q!, 3),
           rate: asNumber(r!, 2), discount: asNumber(d!, 2) })),
@@ -150,11 +198,21 @@ function BillComposer({ profile, branch, kind, close, posted }: {
         ...(sale ? { customerId: party?.id ?? null } : { supplierId: party?.id ?? null,
           transportCharges: asNumber(transportPaise, 2) }),
       };
+    try {
       const bill = await api<TradeDocument>(`/branches/${branch.id}/${sale ? 'sales' : 'purchases'}`,
         { method: 'POST', body: JSON.stringify(body) });
+      markOnline();
       await afterPosting(profile, branch.id);
       posted(bill);
     } catch (failure) {
+      if (isOffline(failure)) {
+        // Kept with the same request id: if the first attempt did reach the server, sending again returns that bill.
+        await queueBill({ id: requestId, organizationId: profile.organizationId, userId: profile.id, branchId: branch.id,
+          kind, body: { ...body, billedAt: new Date().toISOString() }, total: total / 100, partyName: party?.name ?? null,
+          lines: parsed.map(({ line, q }) => ({ productId: line.item.productId, name: line.item.name,
+            unit: line.item.unit, quantity: asNumber(q!, 3) })) });
+        return queued();
+      }
       const shortage = shortageMessage(failure, lines);
       setError(shortage ? `${t.notEnoughStock}\n${shortage}` : t[errorMessage(failure)]);
     } finally {
@@ -329,6 +387,9 @@ export function TradeScreen({ profile, kind }: { profile: Profile; kind: TradeKi
   const [open, setOpen] = useState<{ id: string; initial?: TradeDocument; fresh?: boolean }>();
   const [list, setList] = useState<'bills' | 'returns'>('bills');
   const [openReturn, setOpenReturn] = useState<string>();
+  const [notice, setNotice] = useState(false);
+  // Keeps this branch's products on the phone so a bill can still be made if the connection drops.
+  useBranchStock(profile, branch?.id, kind === 'sale');
   const sale = kind === 'sale';
   const path = sale ? 'sales' : 'purchases';
   const bills = useInfiniteQuery({
@@ -358,8 +419,12 @@ export function TradeScreen({ profile, kind }: { profile: Profile; kind: TradeKi
     <BranchSelector profile={profile} />
     {!branch ? <Card><Body>{t.chooseBranchFirst}</Body></Card> : <>
       <TodayHero profile={profile} branchId={branch.id} kind={kind} />
-      <Button label={sale ? t.newSale : t.newPurchase} action={() => setComposer(value => value + 1)}
+      <Button label={sale ? t.newSale : t.newPurchase} action={() => { setNotice(false); setComposer(value => value + 1); }}
         icon={<Plus color={color.onPrimary} size={20} />} />
+      {notice ? <Text accessibilityLiveRegion="polite" style={{ color: color.warning, fontSize: 14, fontWeight: '700' }}>
+        {t.savedOffline}
+      </Text> : null}
+      <WaitingBills profile={profile} branchId={branch.id} kind={kind} />
       <Segmented label={t.recentBills} value={list} change={setList}
         options={[{ value: 'bills', label: t.recentBills }, { value: 'returns', label: t.returns }]} />
       {list === 'returns' ? <>
@@ -420,7 +485,8 @@ export function TradeScreen({ profile, kind }: { profile: Profile; kind: TradeKi
       </>}
     </>}
     {branch && composer ? <BillComposer key={composer} profile={profile} branch={branch} kind={kind}
-      close={() => setComposer(0)} posted={bill => { setComposer(0); setOpen({ id: bill.id, initial: bill, fresh: true }); }} /> : null}
+      close={() => setComposer(0)} posted={bill => { setComposer(0); setOpen({ id: bill.id, initial: bill, fresh: true }); }}
+      queued={() => { setComposer(0); setNotice(true); }} /> : null}
     {branch && openReturn ? <ReturnDetail profile={profile} branch={branch} id={openReturn}
       close={() => setOpenReturn(undefined)} /> : null}
     {branch && open ? <BillDetail profile={profile} branch={branch} kind={kind} id={open.id} initial={open.initial}

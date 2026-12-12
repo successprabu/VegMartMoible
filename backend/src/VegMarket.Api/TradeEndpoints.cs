@@ -128,7 +128,8 @@ internal static partial class TradeEndpoints
             return Invalid("partyId", "The selected supplier is unavailable.");
 
         var now = clock.GetUtcNow();
-        var date = await BusinessDate(db, actor, now, ct);
+        if (await BillDate(db, actor, branchId, now, input.BilledAt, ct) is not { } date)
+            return Invalid("billedAt", OfflineLimit);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var balances = await EnsureAndLockBalances(db, actor, branchId, productIds, ct);
         var number = await NextNumber(db, actor, branchId, DocumentKind.Purchase, ct);
@@ -222,7 +223,8 @@ internal static partial class TradeEndpoints
             return Invalid("partyId", "The selected customer is unavailable.");
 
         var now = clock.GetUtcNow();
-        var date = await BusinessDate(db, actor, now, ct);
+        if (await BillDate(db, actor, branchId, now, input.BilledAt, ct) is not { } date)
+            return Invalid("billedAt", OfflineLimit);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var balances = await LockBalances(db, actor, branchId, productIds, ct);
         var shortages = input.Lines.GroupBy(l => l.ProductId)
@@ -643,6 +645,29 @@ internal static partial class TradeEndpoints
             .Select(o => o.TimeZone).SingleAsync(ct);
         var zone = TimeZoneInfo.TryFindSystemTimeZoneById(zoneId, out var found) ? found : TimeZoneInfo.Utc;
         return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
+    }
+
+    private const string OfflineLimit = "Bills made offline must sync within 7 days.";
+
+    /// <summary>
+    /// The business day a bill belongs to. A bill made offline keeps the day it was made, up to 7 days back, unless
+    /// that day's cash is already closed: then it joins today, because the closing has already counted the drawer.
+    /// Null when the offline time is too old or in the future.
+    /// </summary>
+    private static async Task<DateOnly?> BillDate(MarketDb db, Actor actor, Guid branchId, DateTimeOffset now,
+        DateTimeOffset? billedAt, CancellationToken ct)
+    {
+        var today = await BusinessDate(db, actor, now, ct);
+        if (billedAt is not { } at)
+            return today;
+        if (at > now.AddMinutes(10) || at < now.AddDays(-7))
+            return null;
+        var date = await BusinessDate(db, actor, at, ct);
+        if (date >= today)
+            return today;
+        var closed = await db.DailyClosings.AnyAsync(c => c.OrganizationId == actor.OrganizationId
+            && c.BranchId == branchId && c.BusinessDate == date, ct);
+        return closed ? today : date;
     }
 
     private static IResult Invalid(string field, string message) =>

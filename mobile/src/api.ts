@@ -11,9 +11,13 @@ export type Assignment = { branchId: string; canEditBranch: boolean };
 export type Account = { id: string; login: string; name: string; role: Role; active: boolean; branches: Assignment[] };
 export type Credentials = { organization: string; login: string; password: string };
 
+// Loaded data stays a day so the phone can keep it for opening the app without a connection.
 export const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 30_000, retry: false } },
+  defaultOptions: { queries: { staleTime: 30_000, gcTime: 24 * 60 * 60_000, retry: false } },
 });
+
+/** Run when the session ends, to remove anything kept on the phone for that account. */
+export const onSessionEnd = new Set<() => void>();
 
 export const useSession = create<{ profile: Profile | null; branchId: string | null }>(() => ({
   profile: null,
@@ -41,6 +45,7 @@ export function errorMessage(error: unknown, login = false): Message {
 
 const baseUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '');
 const key = 'vegmarket-refresh';
+const profileKey = 'vegmarket-profile';
 let accessToken: string | null = null;
 let refreshing: Promise<void> | null = null;
 
@@ -71,7 +76,9 @@ async function clear() {
   accessToken = null;
   useSession.setState({ profile: null, branchId: null });
   queryClient.clear();
+  onSessionEnd.forEach(callback => callback());
   await SecureStore.deleteItemAsync(key);
+  await SecureStore.deleteItemAsync(profileKey);
 }
 
 function refresh() {
@@ -91,6 +98,8 @@ function refresh() {
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  // An app opened offline has no access token yet: get one first.
+  if (!accessToken) await refresh();
   const token = accessToken;
   if (!token) throw new ApiError(401);
   try {
@@ -105,6 +114,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 async function loadProfile() {
   const profile = await api<Profile>('/auth/me');
   useSession.setState({ profile });
+  await SecureStore.setItemAsync(profileKey, JSON.stringify(profile)).catch(() => {});
 }
 
 export async function restoreSession() {
@@ -113,7 +123,11 @@ export async function restoreSession() {
     await refresh();
     await loadProfile();
   } catch (error) {
-    if (!(error instanceof ApiError) || error.status !== 401) throw error;
+    if (error instanceof ApiError && error.status === 401) return;
+    // No connection: open with the account last seen on this phone and sign in again once online.
+    const saved = errorMessage(error) === 'unavailable' ? await SecureStore.getItemAsync(profileKey) : null;
+    if (!saved) throw error;
+    useSession.setState({ profile: JSON.parse(saved) as Profile });
   }
 }
 
